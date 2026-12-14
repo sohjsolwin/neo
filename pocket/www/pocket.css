@@ -174,6 +174,8 @@ body.night.pocket-oled #pocket-undo { background: #0a0a0a; border-color: #262626
 }
 
 /* In Android XR Full Space, the native floating Orbiter replaces the touch bar. */
-body.aura-xr-spatial #pocket-chapters,
-body.aura-xr-spatial #pocket-notes { opacity: 0.85; }
+body.aura-xr-spatial #bottombar { display: none; }
+body.aura-xr-spatial #paper-scroll,
+body.aura-xr-spatial #nav-pane,
+body.aura-xr-spatial #side-pane { bottom: var(--kb); }
 body.aura-xr-spatial #paper-scroll { scrollbar-color: #3a3a3a transparent; }

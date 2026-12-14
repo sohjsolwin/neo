@@ -14,6 +14,7 @@ class AuraXrPlugin : Plugin() {
     fun isXr(call: PluginCall) {
         val out = JSObject()
         out.put("supported", true)
+        out.put("spatial", AuraXrStore.isSpatialMode)
         call.resolve(out)
     }
 

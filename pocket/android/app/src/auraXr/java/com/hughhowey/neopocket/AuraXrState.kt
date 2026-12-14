@@ -43,6 +43,9 @@ object AuraXrStore {
     val state = MutableStateFlow(AuraXrUiState())
 
     @Volatile
+    var isSpatialMode: Boolean = false
+
+    @Volatile
     var dispatchCommand: ((action: String, payloadJson: String) -> Unit)? = null
 
     fun send(action: String, payloadJson: String = "{}") {

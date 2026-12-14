@@ -4,10 +4,13 @@
 
 (function () {
   const cap = window.Capacitor;
-  if (!cap || !cap.registerPlugin) return;
+  if (!cap) return;
 
   let xr = null;
-  try { xr = cap.registerPlugin('AuraXr'); } catch { return; }
+  try {
+    xr = (cap.Plugins && cap.Plugins.AuraXr)
+      || (typeof cap.registerPlugin === 'function' ? cap.registerPlugin('AuraXr') : null);
+  } catch { return; }
   if (!xr || typeof xr.isXr !== 'function') return;
 
   let enabled = false;
@@ -286,6 +289,7 @@
   xr.isXr().then((res) => {
     if (!res || !res.supported) return;
     enabled = true;
+    document.body.classList.toggle('aura-xr-spatial', !!res.spatial);
 
     // Default to pure-black transparent OST optics on Aura's first launch.
     try {

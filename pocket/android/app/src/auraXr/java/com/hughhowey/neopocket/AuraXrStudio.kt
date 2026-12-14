@@ -88,6 +88,7 @@ fun AuraXrStudio(webView: WebView) {
     var rightTab by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(spatialEnabled) {
+        AuraXrStore.isSpatialMode = spatialEnabled
         AuraXrStore.send("setSpatialMode", JSONObject().put("spatial", spatialEnabled).toString())
     }
 
@@ -130,7 +131,7 @@ fun AuraXrStudio(webView: WebView) {
                         Orbiter(
                             position = OrbiterPosition.BottomCenter(
                                 OrbiterPosition.EdgeAlignment.Outside,
-                                DpVolumeOffset(y = 20.dp)
+                                DpVolumeOffset(y = (-24).dp, z = 12.dp)
                             ),
                             shape = SpatialRoundedCornerShape(CornerSize(24.dp))
                         ) {
@@ -178,11 +179,11 @@ fun AuraXrStudio(webView: WebView) {
             if (spatialConfig.hasXrSpatialFeature) {
                 PillChip(
                     label = "Full Space",
-                    active = true,
+                    active = false,
                     onClick = { session?.scene?.requestFullSpace() },
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 12.dp, end = 14.dp)
+                        .align(Alignment.TopCenter)
+                        .padding(top = 10.dp)
                 )
             }
         }
@@ -262,6 +263,10 @@ private fun StudioOrbiterBar(
             PillChip(
                 label = "Find",
                 onClick = { AuraXrStore.send("openSearch") }
+            )
+            PillChip(
+                label = "⋯",
+                onClick = { AuraXrStore.send("openMore") }
             )
         } else {
             Text(

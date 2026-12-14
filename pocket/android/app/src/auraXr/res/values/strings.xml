@@ -1,7 +1,4 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">NEO Aura</string>
-    <string name="title_activity_main">NEO Aura</string>
-    <string name="package_name">com.sohjsolwin.neoaura</string>
-    <string name="custom_url_scheme">com.sohjsolwin.neoaura</string>
+    <string name="title_activity_xr">Neo XR</string>
 </resources>

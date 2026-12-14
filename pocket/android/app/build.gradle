@@ -24,7 +24,7 @@ android {
         }
         auraXr {
             dimension "edition"
-            applicationId "com.sohjsolwin.neoaura"
+            applicationId "com.hughhowey.neopocket"
             minSdk 34
         }
     }

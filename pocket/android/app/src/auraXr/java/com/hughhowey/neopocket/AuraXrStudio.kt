@@ -265,7 +265,7 @@ private fun StudioOrbiterBar(
             )
         } else {
             Text(
-                text = "NEO AURA",
+                text = "NEO XR",
                 color = NeoGold,
                 fontSize = 12.sp,
                 letterSpacing = 2.sp,

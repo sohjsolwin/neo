@@ -1,9 +1,14 @@
 package com.hughhowey.neopocket
 
 import android.webkit.WebView
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,8 +42,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -177,9 +189,10 @@ fun AuraXrStudio(webView: WebView) {
             WebPanelContent(webView = webView)
 
             if (spatialConfig.hasXrSpatialFeature) {
-                PillChip(
-                    label = "Full Space",
-                    active = false,
+                SpaceToggleChip(
+                    expand = true,
+                    hoverLabel = "Full Space",
+                    filledBackground = true,
                     onClick = { session?.scene?.requestFullSpace() },
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -283,8 +296,9 @@ private fun StudioOrbiterBar(
             active = state.oledOn,
             onClick = { AuraXrStore.send("toggleOled") }
         )
-        PillChip(
-            label = "Home",
+        SpaceToggleChip(
+            expand = false,
+            hoverLabel = "Home Space",
             onClick = onHomeSpace
         )
         PillChip(
@@ -641,6 +655,98 @@ private fun PaneHeader(title: String, onClose: () -> Unit) {
                 .clickable(onClick = onClose)
                 .padding(horizontal = 6.dp, vertical = 2.dp)
         )
+    }
+}
+
+@Composable
+private fun SpaceToggleChip(
+    expand: Boolean,
+    hoverLabel: String,
+    filledBackground: Boolean = false,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val hovered by interactionSource.collectIsHoveredAsState()
+
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                when {
+                    hovered -> NeoGoldTint
+                    filledBackground -> OstPillBg
+                    else -> Color.Transparent
+                }
+            )
+            .border(
+                width = 1.dp,
+                color = if (hovered) NeoGold else OstHairline,
+                shape = RoundedCornerShape(18.dp)
+            )
+            .hoverable(interactionSource)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+            .semantics { contentDescription = hoverLabel }
+            .animateContentSize()
+            .padding(horizontal = if (hovered) 11.dp else 9.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SpaceModeIcon(
+            expand = expand,
+            tint = if (hovered) NeoGold else OstInk
+        )
+        if (hovered) {
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = hoverLabel,
+                color = NeoGold,
+                fontSize = 12.sp,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun SpaceModeIcon(expand: Boolean, tint: Color) {
+    Canvas(modifier = Modifier.size(15.dp)) {
+        val sx = size.width / 24f
+        val sy = size.height / 24f
+        val stroke = Stroke(
+            width = 1.8.dp.toPx(),
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+        fun pt(x: Float, y: Float) = Offset(x * sx, y * sy)
+
+        drawLine(tint, pt(20f, 4f), pt(13.5f, 10.5f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+        drawLine(tint, pt(4f, 20f), pt(10.5f, 13.5f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+
+        val head1 = Path()
+        val head2 = Path()
+        if (expand) {
+            head1.moveTo(14.5f * sx, 4f * sy)
+            head1.lineTo(20f * sx, 4f * sy)
+            head1.lineTo(20f * sx, 9.5f * sy)
+
+            head2.moveTo(9.5f * sx, 20f * sy)
+            head2.lineTo(4f * sx, 20f * sy)
+            head2.lineTo(4f * sx, 14.5f * sy)
+        } else {
+            head1.moveTo(19f * sx, 10.5f * sy)
+            head1.lineTo(13.5f * sx, 10.5f * sy)
+            head1.lineTo(13.5f * sx, 5f * sy)
+
+            head2.moveTo(5f * sx, 13.5f * sy)
+            head2.lineTo(10.5f * sx, 13.5f * sy)
+            head2.lineTo(10.5f * sx, 19f * sy)
+        }
+        drawPath(head1, tint, style = stroke)
+        drawPath(head2, tint, style = stroke)
     }
 }
 

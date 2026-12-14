@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -26,6 +28,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,9 +41,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +62,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -64,6 +72,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.xr.compose.platform.LocalSession
 import androidx.xr.compose.platform.LocalSpatialCapabilities
 import androidx.xr.compose.spatial.Orbiter
@@ -321,6 +330,42 @@ private fun ChaptersSpatialPane(
     state: AuraXrUiState,
     onClose: () -> Unit
 ) {
+    val listState = rememberLazyListState()
+    val chaptersState by rememberUpdatedState(state.chapters)
+    var draggingId by remember { mutableStateOf<String?>(null) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var targetIdx by remember { mutableStateOf<Int?>(null) }
+
+    fun updateTarget(chId: String) {
+        val visible = listState.layoutInfo.visibleItemsInfo
+        val itemInfo = visible.firstOrNull { it.key == chId } ?: return
+        val centerY = itemInfo.offset + itemInfo.size / 2f + dragOffsetY
+        val match = visible.firstOrNull { info ->
+            centerY >= info.offset && centerY <= info.offset + info.size
+        } ?: visible.minByOrNull { info ->
+            kotlin.math.abs((info.offset + info.size / 2f) - centerY)
+        }
+        if (match != null) {
+            targetIdx = match.index
+        }
+    }
+
+    fun finishDrag() {
+        val chId = draggingId
+        val to = targetIdx
+        val chapters = chaptersState
+        val from = if (chId != null) chapters.indexOfFirst { it.id == chId } else -1
+        if (chId != null && from != -1 && to != null && from != to) {
+            AuraXrStore.send(
+                "reorderChapter",
+                JSONObject().put("id", chId).put("toIndex", to).toString()
+            )
+        }
+        draggingId = null
+        dragOffsetY = 0f
+        targetIdx = null
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -334,65 +379,156 @@ private fun ChaptersSpatialPane(
         HorizontalDivider(color = OstHairline)
 
         LazyColumn(
+            state = listState,
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(vertical = 8.dp)
         ) {
-            items(state.chapters, key = { it.id }) { ch ->
-                Row(
+            itemsIndexed(state.chapters, key = { _, ch -> ch.id }) { index, ch ->
+                val isDragging = draggingId == ch.id
+                val draggingFrom = draggingId?.let { id -> state.chapters.indexOfFirst { it.id == id } } ?: -1
+                val showTopLine = !state.isScript && draggingFrom != -1 && targetIdx == index && targetIdx!! < draggingFrom
+                val showBottomLine = !state.isScript && draggingFrom != -1 && targetIdx == index && targetIdx!! > draggingFrom
+
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable {
-                            AuraXrStore.send(
-                                "focusChapter",
-                                JSONObject().put("id", ch.id).toString()
-                            )
-                        }
-                        .background(if (ch.current) OstCardBg else Color.Transparent)
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .zIndex(if (isDragging) 1f else 0f)
                 ) {
-                    Box(
+                    if (showTopLine) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp)
+                                .height(2.dp)
+                                .background(NeoGold)
+                        )
+                    }
+                    Row(
                         modifier = Modifier
-                            .width(3.dp)
-                            .height(26.dp)
-                            .background(if (ch.current) NeoGold else Color.Transparent)
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = ch.label,
-                                color = if (ch.current) OstInk else OstMuted,
-                                fontSize = 13.sp,
-                                fontWeight = if (ch.current) FontWeight.SemiBold else FontWeight.Normal,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                            .fillMaxWidth()
+                            .then(
+                                if (isDragging) {
+                                    Modifier
+                                        .graphicsLayer {
+                                            translationY = dragOffsetY
+                                            alpha = 0.88f
+                                        }
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .border(1.dp, NeoGold, RoundedCornerShape(8.dp))
+                                } else {
+                                    Modifier
+                                }
                             )
-                            if (ch.hasPlaceholder) {
-                                Spacer(Modifier.width(6.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(NeoRed)
+                            .then(
+                                if (!state.isScript && state.chapters.size > 1) {
+                                    Modifier.pointerInput(ch.id) {
+                                        detectDragGesturesAfterLongPress(
+                                            onDragStart = {
+                                                draggingId = ch.id
+                                                dragOffsetY = 0f
+                                                targetIdx = chaptersState.indexOfFirst { it.id == ch.id }.takeIf { it >= 0 }
+                                            },
+                                            onDrag = { change, dragAmount ->
+                                                change.consume()
+                                                dragOffsetY += dragAmount.y
+                                                updateTarget(ch.id)
+                                            },
+                                            onDragEnd = { finishDrag() },
+                                            onDragCancel = { finishDrag() }
+                                        )
+                                    }
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .clickable {
+                                AuraXrStore.send(
+                                    "focusChapter",
+                                    JSONObject().put("id", ch.id).toString()
+                                )
+                            }
+                            .background(if (ch.current) OstCardBg else Color.Transparent)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .height(26.dp)
+                                .background(if (ch.current) NeoGold else Color.Transparent)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = ch.label,
+                                    color = if (ch.current) OstInk else OstMuted,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (ch.current) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (ch.hasPlaceholder) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(NeoRed)
+                                    )
+                                }
+                            }
+                            if (ch.title.isNotEmpty()) {
+                                Text(
+                                    text = ch.title,
+                                    color = OstInk,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
-                        if (ch.title.isNotEmpty()) {
+                        if (ch.words > 0) {
                             Text(
-                                text = ch.title,
-                                color = OstInk,
+                                text = ch.words.toString(),
+                                color = OstMuted,
+                                fontSize = 11.sp
+                            )
+                        }
+                        if (!state.isScript && state.chapters.size > 1) {
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "⋮⋮",
+                                color = if (isDragging) NeoGold else OstMuted,
                                 fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                modifier = Modifier
+                                    .pointerInput(ch.id) {
+                                        detectVerticalDragGestures(
+                                            onDragStart = {
+                                                draggingId = ch.id
+                                                dragOffsetY = 0f
+                                                targetIdx = chaptersState.indexOfFirst { it.id == ch.id }.takeIf { it >= 0 }
+                                            },
+                                            onVerticalDrag = { change, dragAmount ->
+                                                change.consume()
+                                                dragOffsetY += dragAmount
+                                                updateTarget(ch.id)
+                                            },
+                                            onDragEnd = { finishDrag() },
+                                            onDragCancel = { finishDrag() }
+                                        )
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 4.dp)
                             )
                         }
                     }
-                    if (ch.words > 0) {
-                        Text(
-                            text = ch.words.toString(),
-                            color = OstMuted,
-                            fontSize = 11.sp
+                    if (showBottomLine) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp)
+                                .height(2.dp)
+                                .background(NeoGold)
                         )
                     }
                 }
@@ -425,6 +561,7 @@ private fun NotesSpatialPane(
     onSelectTab: (Int) -> Unit,
     onClose: () -> Unit
 ) {
+    var notesTabDragOver by remember { mutableStateOf(false) }
     var darlingsTabDragOver by remember { mutableStateOf(false) }
 
     Column(
@@ -445,8 +582,18 @@ private fun NotesSpatialPane(
         ) {
             PillChip(
                 label = "Notes",
-                active = activeTab == 0,
-                onClick = { onSelectTab(0) }
+                active = activeTab == 0 || notesTabDragOver,
+                onClick = { onSelectTab(0) },
+                modifier = textDropModifier(
+                    onHoverChange = { notesTabDragOver = it },
+                    onDropText = { text, _ ->
+                        onSelectTab(0)
+                        AuraXrStore.send(
+                            "appendNotes",
+                            JSONObject().put("text", text).toString()
+                        )
+                    }
+                )
             )
             PillChip(
                 label = "To-Do (${state.stickies.size})",
@@ -457,7 +604,7 @@ private fun NotesSpatialPane(
                 label = "Darlings (${state.darlings.size})",
                 active = activeTab == 2 || darlingsTabDragOver,
                 onClick = { onSelectTab(2) },
-                modifier = darlingsDropModifier(
+                modifier = textDropModifier(
                     onHoverChange = { darlingsTabDragOver = it },
                     onDropText = { text, html ->
                         onSelectTab(2)
@@ -490,6 +637,7 @@ private fun NotesEditorBody(
 ) {
     var draft by remember(state.bookId) { mutableStateOf(state.notesText) }
     var focused by remember { mutableStateOf(false) }
+    var dragOver by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.notesText, focused) {
         if (!focused && state.notesText != draft) {
@@ -503,33 +651,77 @@ private fun NotesEditorBody(
         AuraXrStore.send("saveNotes", JSONObject().put("text", draft).toString())
     }
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(16.dp)
+            .then(
+                if (dragOver) {
+                    Modifier
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(NeoGoldTint)
+                        .border(1.dp, NeoGold, RoundedCornerShape(12.dp))
+                } else {
+                    Modifier
+                }
+            )
+            .then(
+                textDropModifier(
+                    onHoverChange = { dragOver = it },
+                    onDropText = { text, _ ->
+                        val snippet = text.trim()
+                        if (snippet.isNotEmpty()) {
+                            draft = if (draft.isBlank()) snippet else "$draft\n\n$snippet"
+                            AuraXrStore.send("appendNotes", JSONObject().put("text", snippet).toString())
+                        }
+                    }
+                )
+            )
     ) {
-        if (draft.isEmpty()) {
-            Text(
-                text = "Book notes…",
-                color = OstMuted,
-                fontSize = 14.sp,
-                fontFamily = FontFamily.Serif
+        if (dragOver) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp, bottom = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Drop to add to Notes",
+                    color = NeoGold,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+            if (draft.isEmpty()) {
+                Text(
+                    text = "Book notes…",
+                    color = OstMuted,
+                    fontSize = 14.sp,
+                    fontFamily = FontFamily.Serif
+                )
+            }
+            BasicTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                textStyle = TextStyle(
+                    color = OstInk,
+                    fontSize = 14.sp,
+                    lineHeight = 22.sp,
+                    fontFamily = FontFamily.Serif
+                ),
+                cursorBrush = SolidColor(NeoGold),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onFocusChanged { focused = it.isFocused }
             )
         }
-        BasicTextField(
-            value = draft,
-            onValueChange = { draft = it },
-            textStyle = TextStyle(
-                color = OstInk,
-                fontSize = 14.sp,
-                lineHeight = 22.sp,
-                fontFamily = FontFamily.Serif
-            ),
-            cursorBrush = SolidColor(NeoGold),
-            modifier = Modifier
-                .fillMaxSize()
-                .onFocusChanged { focused = it.isFocused }
-        )
     }
 }
 
@@ -607,7 +799,7 @@ private fun DarlingsBody(
                 }
             )
             .then(
-                darlingsDropModifier(
+                textDropModifier(
                     onHoverChange = { dragOver = it },
                     onDropText = { text, html ->
                         AuraXrStore.send(
@@ -713,7 +905,7 @@ private fun DarlingsBody(
 }
 
 @Composable
-private fun darlingsDropModifier(
+private fun textDropModifier(
     onHoverChange: (Boolean) -> Unit,
     onDropText: (text: String, html: String) -> Unit
 ): Modifier {

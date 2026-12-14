@@ -388,6 +388,50 @@
         auxEd.innerHTML = html;
       }
       scheduleSync();
+      return;
+    }
+    if (action === 'appendNotes') {
+      if (typeof book === 'undefined' || !book) return;
+      const snippet = String(payload.text || '').trim();
+      if (!snippet) return;
+      const auxEd = document.getElementById('aux-editor');
+      const liveNotes = (auxEd && auxEd.dataset.book === book.id && auxEd.dataset.kind === 'notes')
+        ? htmlToPlain(auxEd.innerHTML)
+        : (cachedNotesBookId === book.id ? cachedNotesText : '');
+      const nextText = liveNotes ? (liveNotes + '\n\n' + snippet) : snippet;
+      const html = plainToHtml(nextText);
+      cachedNotesBookId = book.id;
+      cachedNotesText = nextText;
+      const key = book.id + '/notes';
+      if (typeof auxPending !== 'undefined' && typeof flushAux === 'function') {
+        auxPending[key] = { bookId: book.id, kind: 'notes', html, inFlight: false };
+        flushAux();
+      } else if (window.neo && window.neo.writeAux) {
+        window.neo.writeAux(book.id, 'notes', html).catch(() => {});
+      }
+      if (auxEd && auxEd.dataset.book === book.id && auxEd.dataset.kind === 'notes') {
+        auxEd.innerHTML = html;
+      }
+      scheduleSync();
+      return;
+    }
+    if (action === 'reorderChapter') {
+      if (typeof book === 'undefined' || !book || !Array.isArray(book.chapterOrder)) return;
+      if (typeof isScript === 'function' && isScript()) return;
+      const chId = String(payload.id || '');
+      const from = book.chapterOrder.indexOf(chId);
+      const rawTo = Number(payload.toIndex);
+      if (from === -1 || !Number.isFinite(rawTo)) return;
+      const to = Math.max(0, Math.min(book.chapterOrder.length - 1, Math.round(rawTo)));
+      if (from === to) return;
+      if (typeof snapshotStructure === 'function') snapshotStructure('chapter reorder');
+      book.chapterOrder = book.chapterOrder.filter((c) => c !== chId);
+      book.chapterOrder.splice(to, 0, chId);
+      Promise.resolve(typeof saveMeta === 'function' ? saveMeta() : null).then(() => {
+        if (typeof renderChapters === 'function') renderChapters();
+        if (typeof currentTab !== 'undefined' && currentTab === 'outline' && typeof renderOutline === 'function') renderOutline();
+        scheduleSync();
+      }).catch(() => {});
     }
   };
 

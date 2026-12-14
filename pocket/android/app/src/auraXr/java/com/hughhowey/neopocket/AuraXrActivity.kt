@@ -12,9 +12,17 @@ import androidx.compose.ui.viewinterop.AndroidView
 import org.json.JSONObject
 
 class AuraXrActivity : MainActivity() {
+    private val hasSpatialXr: Boolean
+        get() = packageManager.hasSystemFeature("android.software.xr.api.spatial")
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        registerPlugin(AuraXrPlugin::class.java)
+        val spatialXr = hasSpatialXr
+        if (spatialXr) {
+            registerPlugin(AuraXrPlugin::class.java)
+        }
         super.onCreate(savedInstanceState)
+        if (!spatialXr) return
+
         paintBehindThePage(Color.BLACK)
 
         AuraXrStore.dispatchCommand = { action, payloadJson ->

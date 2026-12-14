@@ -1,57 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-feature android:name="android.software.xr.api.spatial" android:required="false" />
 
-    <application android:name=".NeoXrApplication">
-        <activity android:name=".MainActivity">
-            <property
-                android:name="android.window.PROPERTY_XR_ACTIVITY_START_MODE"
-                android:value="XR_ACTIVITY_START_MODE_HOME_SPACE" />
+    <application>
+        <activity
+            android:name=".MainActivity"
+            android:exported="false"
+            tools:replace="android:exported">
+            <intent-filter tools:node="removeAll" />
         </activity>
 
         <activity
             android:name=".AuraXrActivity"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
             android:exported="true"
-            android:label="@string/title_activity_xr"
+            android:label="@string/title_activity_main"
             android:launchMode="singleTask"
             android:resizeableActivity="true"
-            android:taskAffinity="${applicationId}.xr"
             android:theme="@style/AppTheme.NoActionBarLaunch"
             android:windowOptOutEdgeToEdgeEnforcement="true"
             android:windowSoftInputMode="adjustResize">
 
             <property
                 android:name="android.window.PROPERTY_XR_ACTIVITY_START_MODE"
-                android:value="XR_ACTIVITY_START_MODE_FULL_SPACE_MANAGED" />
-        </activity>
-
-        <activity-alias
-            android:name=".NeoXrLauncher"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher"
-            android:label="@string/title_activity_xr"
-            android:roundIcon="@mipmap/ic_launcher_round"
-            android:targetActivity=".AuraXrActivity">
-
-            <property
-                android:name="android.window.PROPERTY_XR_ACTIVITY_START_MODE"
-                android:value="XR_ACTIVITY_START_MODE_FULL_SPACE_MANAGED" />
+                android:value="XR_ACTIVITY_START_MODE_HOME_SPACE" />
 
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity-alias>
-
-        <receiver
-            android:name=".XrLauncherSyncReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-            </intent-filter>
-        </receiver>
+        </activity>
     </application>
 </manifest>

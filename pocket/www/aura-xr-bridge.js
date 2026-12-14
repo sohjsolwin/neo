@@ -19,6 +19,81 @@
   let cachedNotesBookId = '';
   let cachedNotesText = '';
   let loadingNotesFor = '';
+  let lastSel = null;
+
+  function currentLiveManuscriptSelection() {
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount || sel.isCollapsed) return null;
+    const range = sel.getRangeAt(0);
+    const node = range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer;
+    if (!node || !node.closest || !node.closest('.chapter-body')) return null;
+    const text = sel.toString();
+    if (!text || !text.trim()) return null;
+    const holder = document.createElement('div');
+    holder.appendChild(range.cloneContents());
+    return { range: range.cloneRange(), html: holder.innerHTML, text, at: Date.now() };
+  }
+
+  function captureManuscriptSelection() {
+    const cur = currentLiveManuscriptSelection();
+    if (cur) {
+      lastSel = cur;
+      return true;
+    }
+    return false;
+  }
+
+  function activeManuscriptSelection() {
+    const live = currentLiveManuscriptSelection();
+    if (live) {
+      lastSel = live;
+      return live;
+    }
+    if (lastSel && Date.now() - lastSel.at < 15000 && lastSel.range.startContainer.isConnected && lastSel.range.endContainer.isConnected) {
+      return lastSel;
+    }
+    return null;
+  }
+
+  function restoreLastSelectionIfNeeded() {
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount && !sel.isCollapsed) return true;
+    if (!lastSel || !lastSel.range.startContainer.isConnected || !lastSel.range.endContainer.isConnected) return false;
+    if (!sel) return false;
+    sel.removeAllRanges();
+    sel.addRange(lastSel.range);
+    return true;
+  }
+
+  const EXPAND_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 4 13.5 10.5"/><path d="M14.5 4H20v5.5"/><path d="M4 20l6.5-6.5"/><path d="M9.5 20H4v-5.5"/></svg>';
+
+  function makeEnterButton() {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'aura-xr-enter';
+    btn.setAttribute('aria-label', 'Immersive');
+    btn.title = 'Immersive';
+    btn.innerHTML = EXPAND_SVG + '<span class="aura-xr-enter-lbl">Immersive</span>';
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof xr.requestFullSpace === 'function') {
+        xr.requestFullSpace().catch(() => {});
+      }
+    });
+    return btn;
+  }
+
+  function injectEnterButtons() {
+    const shelfRight = document.querySelector('#shelf-header .shelf-header-right');
+    if (shelfRight && !shelfRight.querySelector('.aura-xr-enter')) {
+      shelfRight.appendChild(makeEnterButton());
+    }
+    const bar = document.getElementById('bottombar');
+    if (bar && !bar.querySelector('.aura-xr-enter')) {
+      bar.appendChild(makeEnterButton());
+    }
+  }
 
   const htmlToPlain = (html) => {
     const tmp = document.createElement('div');
@@ -90,7 +165,8 @@
         chapters: [],
         notesText: '',
         stickies: [],
-        darlings: []
+        darlings: [],
+        hasSelection: false
       };
     }
 
@@ -170,7 +246,8 @@
       chapters,
       notesText: cachedNotesBookId === book.id ? cachedNotesText : '',
       stickies: stickyList,
-      darlings: darlingItems
+      darlings: darlingItems,
+      hasSelection: !!activeManuscriptSelection()
     };
   }
 
@@ -265,6 +342,34 @@
       scheduleSync();
       return;
     }
+    if (action === 'moveSelectionToDarlings') {
+      restoreLastSelectionIfNeeded();
+      const saved = activeManuscriptSelection();
+      const text = String(payload.text || (saved && saved.text) || '');
+      const html = String(payload.html || (saved && saved.html) || '');
+      if (typeof moveSelectionToDarlings === 'function' && text.trim()) {
+        Promise.resolve(moveSelectionToDarlings(html, text)).finally(() => {
+          lastSel = null;
+          scheduleSync();
+        });
+      }
+      return;
+    }
+    if (action === 'darlingFromSelection') {
+      restoreLastSelectionIfNeeded();
+      const saved = activeManuscriptSelection();
+      if (typeof moveSelectionToDarlings === 'function' && saved && saved.text.trim()) {
+        Promise.resolve(moveSelectionToDarlings(saved.html, saved.text)).finally(() => {
+          lastSel = null;
+          scheduleSync();
+        });
+      } else if (typeof darlingFromKeyboard === 'function') {
+        darlingFromKeyboard();
+        lastSel = null;
+        scheduleSync();
+      }
+      return;
+    }
     if (action === 'saveNotes') {
       if (typeof book === 'undefined' || !book) return;
       const text = String(payload.text || '');
@@ -289,7 +394,9 @@
   xr.isXr().then((res) => {
     if (!res || !res.supported) return;
     enabled = true;
+    document.body.classList.add('aura-xr-ready');
     document.body.classList.toggle('aura-xr-spatial', !!res.spatial);
+    injectEnterButtons();
 
     // Default to pure-black transparent OST optics on Aura's first launch.
     try {
@@ -304,8 +411,29 @@
       if (el) obs.observe(el, { childList: true, subtree: true, attributes: true, characterData: true });
     });
     obs.observe(document.body, { attributes: true, attributeFilter: ['class'] });
-    document.addEventListener('input', scheduleSync, true);
-    document.addEventListener('click', scheduleSync, true);
+    document.addEventListener('selectionchange', () => {
+      const ae = document.activeElement;
+      if (captureManuscriptSelection()) {
+        scheduleSync();
+      } else if (ae && ae.closest && ae.closest('.chapter-body')) {
+        if (lastSel) {
+          lastSel = null;
+          scheduleSync();
+        }
+      }
+    });
+    document.addEventListener('dragstart', () => {
+      if (captureManuscriptSelection()) scheduleSync();
+    }, true);
+    document.addEventListener('input', () => {
+      lastSel = null;
+      scheduleSync();
+    }, true);
+    document.addEventListener('click', (e) => {
+      const ed = e.target && e.target.closest ? e.target.closest('.chapter-body') : null;
+      if (ed && !captureManuscriptSelection()) lastSel = null;
+      scheduleSync();
+    }, true);
     setInterval(() => {
       if (typeof book !== 'undefined' && book) pushSyncNow();
     }, 1500);

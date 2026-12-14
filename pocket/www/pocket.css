@@ -159,6 +159,9 @@ body.night.pocket-oled #pocket-undo { background: #0a0a0a; border-color: #262626
 /* Wide screens & pointer devices (tablets with mouse/trackpad, ChromeOS,
    Android XR floating windows): show counters, hover panes, pin buttons, and zoom. */
 @media (min-width: 720px) {
+  #bottombar { padding: 0 12px; gap: 6px; }
+  #tabs { gap: 4px; }
+  .tab { padding: 10px 14px; font-size: 14px; }
   #counters { display: flex !important; margin-left: auto; gap: 12px; font-size: 12px; white-space: nowrap; }
   #pocket-notes { margin-left: 0; }
 }
@@ -171,6 +174,28 @@ body.night.pocket-oled #pocket-undo { background: #0a0a0a; border-color: #262626
   #editor-view.darlings-tab:not(.board-on) #paper-scroll { left: 0; right: 250px; width: auto; transform: none; }
   #editor-view.nav-pinned.side-pinned:not(.board-on) #paper-scroll,
   #editor-view.darlings-tab.nav-pinned:not(.board-on) #paper-scroll { left: 248px; right: 250px; width: auto; transform: none; }
+}
+
+/* Home Space -> Immersive XR toggle integrated natively into NEO chrome */
+.aura-xr-enter { display: none; }
+body.aura-xr-ready:not(.aura-xr-spatial) .aura-xr-enter {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 30px; padding: 0 8px; border-radius: 15px;
+  border: 1px solid #303030; background: rgba(16, 16, 16, 0.72);
+  color: #e4e0d5; font-size: 12px; line-height: 1; cursor: pointer;
+  flex-shrink: 0; transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+body.aura-xr-ready:not(.aura-xr-spatial) .aura-xr-enter:hover,
+body.aura-xr-ready:not(.aura-xr-spatial) .aura-xr-enter:focus-visible {
+  border-color: #c9a86a; background: rgba(201, 168, 106, 0.16); color: #c9a86a; outline: none;
+}
+.aura-xr-enter-lbl {
+  display: inline-block; max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap;
+  margin-left: 0; transition: max-width 180ms ease, opacity 140ms ease, margin-left 180ms ease;
+}
+body.aura-xr-ready:not(.aura-xr-spatial) .aura-xr-enter:hover .aura-xr-enter-lbl,
+body.aura-xr-ready:not(.aura-xr-spatial) .aura-xr-enter:focus-visible .aura-xr-enter-lbl {
+  max-width: 90px; opacity: 1; margin-left: 6px;
 }
 
 /* In Android XR Full Space, the native floating Orbiter replaces the touch bar. */

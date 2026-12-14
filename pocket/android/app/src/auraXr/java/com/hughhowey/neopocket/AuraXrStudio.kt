@@ -1,11 +1,13 @@
 package com.hughhowey.neopocket
 
+import android.content.ClipDescription
 import android.webkit.WebView
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -31,6 +33,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -40,6 +43,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -48,6 +54,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -59,7 +66,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.xr.compose.platform.LocalSession
 import androidx.xr.compose.platform.LocalSpatialCapabilities
-import androidx.xr.compose.platform.LocalSpatialConfiguration
 import androidx.xr.compose.spatial.Orbiter
 import androidx.xr.compose.spatial.OrbiterPosition
 import androidx.xr.compose.spatial.Subspace
@@ -91,13 +97,19 @@ private val NeoRed = Color(0xFFC0392B)
 fun AuraXrStudio(webView: WebView) {
     val state by AuraXrStore.state.collectAsState()
     val spatialEnabled = LocalSpatialCapabilities.current.isSpatialUiEnabled
-    val spatialConfig = LocalSpatialConfiguration.current
     val session = LocalSession.current
 
     var showChapters by remember { mutableStateOf(false) }
     var showNotes by remember { mutableStateOf(false) }
     var quietOrbiter by remember { mutableStateOf(false) }
     var rightTab by remember { mutableIntStateOf(0) }
+
+    DisposableEffect(session) {
+        AuraXrStore.onRequestFullSpace = { session?.scene?.requestFullSpace() }
+        onDispose {
+            AuraXrStore.onRequestFullSpace = null
+        }
+    }
 
     LaunchedEffect(spatialEnabled) {
         AuraXrStore.isSpatialMode = spatialEnabled
@@ -187,18 +199,6 @@ fun AuraXrStudio(webView: WebView) {
                 .background(OstBlack)
         ) {
             WebPanelContent(webView = webView)
-
-            if (spatialConfig.hasXrSpatialFeature) {
-                SpaceToggleChip(
-                    expand = true,
-                    hoverLabel = "Full Space",
-                    filledBackground = true,
-                    onClick = { session?.scene?.requestFullSpace() },
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 10.dp)
-                )
-            }
         }
     }
 }
@@ -238,7 +238,7 @@ private fun StudioOrbiterBar(
             .clip(RoundedCornerShape(24.dp))
             .background(OstPillBg)
             .border(1.dp, OstHairline, RoundedCornerShape(24.dp))
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .padding(horizontal = 12.dp, vertical = 7.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -261,6 +261,7 @@ private fun StudioOrbiterBar(
                 }
             )
             if (state.wordCount.isNotEmpty()) {
+                OrbiterDivider()
                 Text(
                     text = state.wordCount,
                     color = OstMuted,
@@ -268,6 +269,7 @@ private fun StudioOrbiterBar(
                     modifier = Modifier.padding(horizontal = 6.dp)
                 )
             }
+            OrbiterDivider()
             PillChip(
                 label = "Notes",
                 active = showNotes,
@@ -291,20 +293,26 @@ private fun StudioOrbiterBar(
             )
         }
 
-        PillChip(
-            label = "Pure Black",
+        OrbiterDivider()
+        HoverIconChip(
+            hoverLabel = "Pure Black",
             active = state.oledOn,
             onClick = { AuraXrStore.send("toggleOled") }
-        )
-        SpaceToggleChip(
-            expand = false,
-            hoverLabel = "Home Space",
+        ) { tint ->
+            OledIcon(tint = tint)
+        }
+        HoverIconChip(
+            hoverLabel = "Home",
             onClick = onHomeSpace
-        )
-        PillChip(
-            label = "Quiet",
+        ) { tint ->
+            SpaceModeIcon(expand = false, tint = tint)
+        }
+        HoverIconChip(
+            hoverLabel = "Quiet",
             onClick = onToggleQuiet
-        )
+        ) { tint ->
+            QuietIcon(tint = tint)
+        }
     }
 }
 
@@ -417,6 +425,8 @@ private fun NotesSpatialPane(
     onSelectTab: (Int) -> Unit,
     onClose: () -> Unit
 ) {
+    var darlingsTabDragOver by remember { mutableStateOf(false) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -445,8 +455,18 @@ private fun NotesSpatialPane(
             )
             PillChip(
                 label = "Darlings (${state.darlings.size})",
-                active = activeTab == 2,
-                onClick = { onSelectTab(2) }
+                active = activeTab == 2 || darlingsTabDragOver,
+                onClick = { onSelectTab(2) },
+                modifier = darlingsDropModifier(
+                    onHoverChange = { darlingsTabDragOver = it },
+                    onDropText = { text, html ->
+                        onSelectTab(2)
+                        AuraXrStore.send(
+                            "moveSelectionToDarlings",
+                            JSONObject().put("text", text).put("html", html).toString()
+                        )
+                    }
+                )
             )
         }
         HorizontalDivider(color = OstHairline)
@@ -454,7 +474,11 @@ private fun NotesSpatialPane(
         when (activeTab) {
             0 -> NotesEditorBody(state = state, modifier = Modifier.weight(1f))
             1 -> PlaceholdersBody(stickies = state.stickies, modifier = Modifier.weight(1f))
-            else -> DarlingsBody(darlings = state.darlings, modifier = Modifier.weight(1f))
+            else -> DarlingsBody(
+                darlings = state.darlings,
+                hasSelection = state.hasSelection,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }
@@ -563,59 +587,162 @@ private fun PlaceholdersBody(
 @Composable
 private fun DarlingsBody(
     darlings: List<XrDarlingItem>,
+    hasSelection: Boolean,
     modifier: Modifier = Modifier
 ) {
-    if (darlings.isEmpty()) {
-        EmptyPaneHint("Cut passages saved to Darlings appear here.", modifier)
-        return
-    }
-    LazyColumn(
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+    var dragOver by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (dragOver) {
+                    Modifier
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(NeoGoldTint)
+                        .border(1.dp, NeoGold, RoundedCornerShape(12.dp))
+                } else {
+                    Modifier
+                }
+            )
+            .then(
+                darlingsDropModifier(
+                    onHoverChange = { dragOver = it },
+                    onDropText = { text, html ->
+                        AuraXrStore.send(
+                            "moveSelectionToDarlings",
+                            JSONObject().put("text", text).put("html", html).toString()
+                        )
+                    }
+                )
+            )
     ) {
-        items(darlings, key = { it.id }) { d ->
-            Column(
+        if (dragOver) {
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(OstCardBg)
-                    .border(1.dp, OstHairline, RoundedCornerShape(10.dp))
-                    .padding(12.dp)
+                    .padding(12.dp),
+                contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = d.text,
-                    color = OstInk,
+                    text = "Drop here to save as a Darling",
+                    color = NeoGold,
                     fontSize = 13.sp,
-                    lineHeight = 19.sp,
-                    maxLines = 6,
-                    overflow = TextOverflow.Ellipsis
+                    fontWeight = FontWeight.Medium
                 )
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            }
+        } else if (hasSelection) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(NeoGoldTint)
+                    .border(1.dp, NeoGold, RoundedCornerShape(10.dp))
+                    .clickable { AuraXrStore.send("darlingFromSelection") }
+                    .padding(vertical = 10.dp, horizontal = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "+ Save Selection to Darlings",
+                    color = NeoGold,
+                    fontSize = 13.sp
+                )
+            }
+        }
+
+        if (darlings.isEmpty()) {
+            EmptyPaneHint(
+                "Drag a passage here from the manuscript, or select text and tap Save Selection. It leaves your book but is never lost.",
+                Modifier.weight(1f)
+            )
+            return
+        }
+
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(darlings, key = { it.id }) { d ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(OstCardBg)
+                        .border(1.dp, OstHairline, RoundedCornerShape(10.dp))
+                        .padding(12.dp)
                 ) {
                     Text(
-                        text = d.date,
-                        color = OstMuted,
-                        fontSize = 11.sp
+                        text = d.text,
+                        color = OstInk,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        maxLines = 6,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    PillChip(
-                        label = "Restore",
-                        active = true,
-                        onClick = {
-                            AuraXrStore.send(
-                                "restoreDarling",
-                                JSONObject().put("id", d.id).toString()
-                            )
-                        }
-                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = d.date,
+                            color = OstMuted,
+                            fontSize = 11.sp
+                        )
+                        PillChip(
+                            label = "Restore",
+                            active = true,
+                            onClick = {
+                                AuraXrStore.send(
+                                    "restoreDarling",
+                                    JSONObject().put("id", d.id).toString()
+                                )
+                            }
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun darlingsDropModifier(
+    onHoverChange: (Boolean) -> Unit,
+    onDropText: (text: String, html: String) -> Unit
+): Modifier {
+    val callback = remember(onHoverChange, onDropText) {
+        object : DragAndDropTarget {
+            override fun onEntered(event: DragAndDropEvent) = onHoverChange(true)
+            override fun onExited(event: DragAndDropEvent) = onHoverChange(false)
+            override fun onEnded(event: DragAndDropEvent) = onHoverChange(false)
+            override fun onDrop(event: DragAndDropEvent): Boolean {
+                onHoverChange(false)
+                val clip = event.toAndroidDragEvent().clipData ?: return false
+                if (clip.itemCount <= 0) return false
+                val item = clip.getItemAt(0)
+                val text = item.text?.toString() ?: ""
+                val html = item.htmlText ?: ""
+                if (text.isBlank()) return false
+                onDropText(text, html)
+                return true
+            }
+        }
+    }
+    return Modifier.dragAndDropTarget(
+        shouldStartDragAndDrop = { event ->
+            val desc = event.toAndroidDragEvent().clipDescription
+            desc?.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) == true ||
+                desc?.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML) == true
+        },
+        target = callback
+    )
 }
 
 @Composable
@@ -659,29 +786,35 @@ private fun PaneHeader(title: String, onClose: () -> Unit) {
 }
 
 @Composable
-private fun SpaceToggleChip(
-    expand: Boolean,
+private fun OrbiterDivider() {
+    Box(
+        modifier = Modifier
+            .padding(horizontal = 2.dp)
+            .width(1.dp)
+            .height(18.dp)
+            .background(OstHairline)
+    )
+}
+
+@Composable
+private fun HoverIconChip(
     hoverLabel: String,
-    filledBackground: Boolean = false,
+    active: Boolean = false,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    icon: @Composable (Color) -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val hovered by interactionSource.collectIsHoveredAsState()
+    val tint = if (active || hovered) NeoGold else OstInk
 
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(18.dp))
-            .background(
-                when {
-                    hovered -> NeoGoldTint
-                    filledBackground -> OstPillBg
-                    else -> Color.Transparent
-                }
-            )
+            .background(if (active || hovered) NeoGoldTint else Color.Transparent)
             .border(
                 width = 1.dp,
-                color = if (hovered) NeoGold else OstHairline,
+                color = if (active || hovered) NeoGold else OstHairline,
                 shape = RoundedCornerShape(18.dp)
             )
             .hoverable(interactionSource)
@@ -695,19 +828,52 @@ private fun SpaceToggleChip(
             .padding(horizontal = if (hovered) 11.dp else 9.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        SpaceModeIcon(
-            expand = expand,
-            tint = if (hovered) NeoGold else OstInk
-        )
+        icon(tint)
         if (hovered) {
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = hoverLabel,
-                color = NeoGold,
+                color = tint,
                 fontSize = 12.sp,
                 maxLines = 1
             )
         }
+    }
+}
+
+@Composable
+private fun OledIcon(tint: Color) {
+    Canvas(modifier = Modifier.size(15.dp)) {
+        val stroke = 1.6.dp.toPx()
+        val r = (size.minDimension - stroke) / 2f
+        drawCircle(
+            color = tint,
+            radius = r,
+            style = Stroke(width = stroke)
+        )
+        drawArc(
+            color = tint,
+            startAngle = -90f,
+            sweepAngle = 180f,
+            useCenter = true,
+            style = Fill
+        )
+    }
+}
+
+@Composable
+private fun QuietIcon(tint: Color) {
+    Canvas(modifier = Modifier.size(15.dp)) {
+        val stroke = 1.5.dp.toPx()
+        drawCircle(
+            color = tint,
+            radius = (size.minDimension - stroke) / 2f,
+            style = Stroke(width = stroke)
+        )
+        drawCircle(
+            color = tint,
+            radius = 2.4.dp.toPx()
+        )
     }
 }
 

@@ -36,7 +36,8 @@ data class AuraXrUiState(
     val chapters: List<XrChapterItem> = emptyList(),
     val notesText: String = "",
     val stickies: List<XrStickyItem> = emptyList(),
-    val darlings: List<XrDarlingItem> = emptyList()
+    val darlings: List<XrDarlingItem> = emptyList(),
+    val hasSelection: Boolean = false
 )
 
 object AuraXrStore {
@@ -44,6 +45,9 @@ object AuraXrStore {
 
     @Volatile
     var isSpatialMode: Boolean = false
+
+    @Volatile
+    var onRequestFullSpace: (() -> Unit)? = null
 
     @Volatile
     var dispatchCommand: ((action: String, payloadJson: String) -> Unit)? = null

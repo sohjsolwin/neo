@@ -19,6 +19,14 @@ class AuraXrPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun requestFullSpace(call: PluginCall) {
+        activity?.runOnUiThread {
+            AuraXrStore.onRequestFullSpace?.invoke()
+        }
+        call.resolve(JSObject())
+    }
+
+    @PluginMethod
     fun syncState(call: PluginCall) {
         val chaptersArr: JSArray? = call.getArray("chapters")
         val stickiesArr: JSArray? = call.getArray("stickies")
@@ -82,7 +90,8 @@ class AuraXrPlugin : Plugin() {
             chapters = chapters,
             notesText = call.getString("notesText", "") ?: "",
             stickies = stickies,
-            darlings = darlings
+            darlings = darlings,
+            hasSelection = call.getBoolean("hasSelection", false) == true
         )
 
         call.resolve(JSObject())

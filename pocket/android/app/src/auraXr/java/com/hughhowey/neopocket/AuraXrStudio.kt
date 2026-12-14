@@ -1,0 +1,668 @@
+package com.hughhowey.neopocket
+
+import android.webkit.WebView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.xr.compose.platform.LocalSession
+import androidx.xr.compose.platform.LocalSpatialCapabilities
+import androidx.xr.compose.platform.LocalSpatialConfiguration
+import androidx.xr.compose.spatial.Orbiter
+import androidx.xr.compose.spatial.OrbiterPosition
+import androidx.xr.compose.spatial.Subspace
+import androidx.xr.compose.subspace.SpatialPanel
+import androidx.xr.compose.subspace.SpatialRow
+import androidx.xr.compose.subspace.layout.SpatialArrangement
+import androidx.xr.compose.subspace.layout.SpatialRoundedCornerShape
+import androidx.xr.compose.subspace.layout.SubspaceModifier
+import androidx.xr.compose.subspace.layout.height
+import androidx.xr.compose.subspace.layout.movable
+import androidx.xr.compose.subspace.layout.resizable
+import androidx.xr.compose.subspace.layout.width
+import androidx.xr.compose.unit.DpVolumeOffset
+import androidx.xr.scenecore.scene
+import kotlinx.coroutines.delay
+import org.json.JSONObject
+
+private val OstBlack = Color(0xFF000000)
+private val OstPillBg = Color(0xEB0A0A0A)
+private val OstCardBg = Color(0xFF0C0C0C)
+private val OstHairline = Color(0xFF262626)
+private val OstInk = Color(0xFFE4E0D5)
+private val OstMuted = Color(0xFF9A958A)
+private val NeoGold = Color(0xFFC9A86A)
+private val NeoGoldTint = Color(0x29C9A86A)
+private val NeoRed = Color(0xFFC0392B)
+
+@Composable
+fun AuraXrStudio(webView: WebView) {
+    val state by AuraXrStore.state.collectAsState()
+    val spatialEnabled = LocalSpatialCapabilities.current.isSpatialUiEnabled
+    val spatialConfig = LocalSpatialConfiguration.current
+    val session = LocalSession.current
+
+    var showChapters by remember { mutableStateOf(false) }
+    var showNotes by remember { mutableStateOf(false) }
+    var quietOrbiter by remember { mutableStateOf(false) }
+    var rightTab by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(spatialEnabled) {
+        AuraXrStore.send("setSpatialMode", JSONObject().put("spatial", spatialEnabled).toString())
+    }
+
+    if (spatialEnabled) {
+        Subspace {
+            SpatialRow(
+                horizontalArrangement = SpatialArrangement.spacedBy(24.dp)
+            ) {
+                if (state.inBook && showChapters) {
+                    SpatialPanel(
+                        modifier = SubspaceModifier
+                            .width(320.dp)
+                            .height(680.dp)
+                            .movable()
+                            .resizable(),
+                        shape = SpatialRoundedCornerShape(CornerSize(22.dp))
+                    ) {
+                        ChaptersSpatialPane(
+                            state = state,
+                            onClose = { showChapters = false }
+                        )
+                    }
+                }
+
+                SpatialPanel(
+                    modifier = SubspaceModifier
+                        .width(880.dp)
+                        .height(720.dp)
+                        .movable()
+                        .resizable(),
+                    shape = SpatialRoundedCornerShape(CornerSize(24.dp))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(OstBlack)
+                    ) {
+                        WebPanelContent(webView = webView)
+
+                        Orbiter(
+                            position = OrbiterPosition.BottomCenter(
+                                OrbiterPosition.EdgeAlignment.Outside,
+                                DpVolumeOffset(y = 20.dp)
+                            ),
+                            shape = SpatialRoundedCornerShape(CornerSize(24.dp))
+                        ) {
+                            StudioOrbiterBar(
+                                state = state,
+                                showChapters = showChapters,
+                                showNotes = showNotes,
+                                quiet = quietOrbiter,
+                                onToggleChapters = { showChapters = !showChapters },
+                                onToggleNotes = { showNotes = !showNotes },
+                                onToggleQuiet = { quietOrbiter = !quietOrbiter },
+                                onHomeSpace = { session?.scene?.requestHomeSpace() }
+                            )
+                        }
+                    }
+                }
+
+                if (state.inBook && showNotes) {
+                    SpatialPanel(
+                        modifier = SubspaceModifier
+                            .width(360.dp)
+                            .height(680.dp)
+                            .movable()
+                            .resizable(),
+                        shape = SpatialRoundedCornerShape(CornerSize(22.dp))
+                    ) {
+                        NotesSpatialPane(
+                            state = state,
+                            activeTab = rightTab,
+                            onSelectTab = { rightTab = it },
+                            onClose = { showNotes = false }
+                        )
+                    }
+                }
+            }
+        }
+    } else {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(OstBlack)
+        ) {
+            WebPanelContent(webView = webView)
+
+            if (spatialConfig.hasXrSpatialFeature) {
+                PillChip(
+                    label = "Full Space",
+                    active = true,
+                    onClick = { session?.scene?.requestFullSpace() },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 12.dp, end = 14.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudioOrbiterBar(
+    state: AuraXrUiState,
+    showChapters: Boolean,
+    showNotes: Boolean,
+    quiet: Boolean,
+    onToggleChapters: () -> Unit,
+    onToggleNotes: () -> Unit,
+    onToggleQuiet: () -> Unit,
+    onHomeSpace: () -> Unit
+) {
+    if (quiet) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(20.dp))
+                .background(OstPillBg)
+                .border(1.dp, OstHairline, RoundedCornerShape(20.dp))
+                .clickable(onClick = onToggleQuiet)
+                .padding(horizontal = 14.dp, vertical = 8.dp)
+        ) {
+            Text(
+                text = "NEO ◦",
+                color = NeoGold,
+                fontSize = 12.sp,
+                letterSpacing = 1.5.sp
+            )
+        }
+        return
+    }
+
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(24.dp))
+            .background(OstPillBg)
+            .border(1.dp, OstHairline, RoundedCornerShape(24.dp))
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (state.inBook) {
+            PillChip(
+                label = "‹ Shelf",
+                onClick = { AuraXrStore.send("backToShelf") }
+            )
+            PillChip(
+                label = if (state.isScript) "Scenes" else "Chapters",
+                active = showChapters,
+                onClick = onToggleChapters
+            )
+            PillChip(
+                label = if (state.activeTab == "outline") "Manuscript" else "Outline",
+                active = state.activeTab == "outline",
+                onClick = {
+                    val next = if (state.activeTab == "outline") "manuscript" else "outline"
+                    AuraXrStore.send("switchTab", JSONObject().put("tab", next).toString())
+                }
+            )
+            if (state.wordCount.isNotEmpty()) {
+                Text(
+                    text = state.wordCount,
+                    color = OstMuted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 6.dp)
+                )
+            }
+            PillChip(
+                label = "Notes",
+                active = showNotes,
+                onClick = onToggleNotes
+            )
+            PillChip(
+                label = "Find",
+                onClick = { AuraXrStore.send("openSearch") }
+            )
+        } else {
+            Text(
+                text = "NEO AURA",
+                color = NeoGold,
+                fontSize = 12.sp,
+                letterSpacing = 2.sp,
+                modifier = Modifier.padding(horizontal = 8.dp)
+            )
+        }
+
+        PillChip(
+            label = "Pure Black",
+            active = state.oledOn,
+            onClick = { AuraXrStore.send("toggleOled") }
+        )
+        PillChip(
+            label = "Home",
+            onClick = onHomeSpace
+        )
+        PillChip(
+            label = "Quiet",
+            onClick = onToggleQuiet
+        )
+    }
+}
+
+@Composable
+private fun ChaptersSpatialPane(
+    state: AuraXrUiState,
+    onClose: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(OstBlack)
+            .border(1.dp, OstHairline, RoundedCornerShape(22.dp))
+    ) {
+        PaneHeader(
+            title = if (state.isScript) "SCENES" else "CHAPTERS",
+            onClose = onClose
+        )
+        HorizontalDivider(color = OstHairline)
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(vertical = 8.dp)
+        ) {
+            items(state.chapters, key = { it.id }) { ch ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            AuraXrStore.send(
+                                "focusChapter",
+                                JSONObject().put("id", ch.id).toString()
+                            )
+                        }
+                        .background(if (ch.current) OstCardBg else Color.Transparent)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .height(26.dp)
+                            .background(if (ch.current) NeoGold else Color.Transparent)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = ch.label,
+                                color = if (ch.current) OstInk else OstMuted,
+                                fontSize = 13.sp,
+                                fontWeight = if (ch.current) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (ch.hasPlaceholder) {
+                                Spacer(Modifier.width(6.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(NeoRed)
+                                )
+                            }
+                        }
+                        if (ch.title.isNotEmpty()) {
+                            Text(
+                                text = ch.title,
+                                color = OstInk,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (ch.words > 0) {
+                        Text(
+                            text = ch.words.toString(),
+                            color = OstMuted,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+            }
+        }
+
+        if (!state.isScript) {
+            HorizontalDivider(color = OstHairline)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { AuraXrStore.send("newChapter") }
+                    .padding(14.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "+ Chapter",
+                    color = NeoGold,
+                    fontSize = 13.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotesSpatialPane(
+    state: AuraXrUiState,
+    activeTab: Int,
+    onSelectTab: (Int) -> Unit,
+    onClose: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(OstBlack)
+            .border(1.dp, OstHairline, RoundedCornerShape(22.dp))
+    ) {
+        PaneHeader(
+            title = state.bookTitle.ifEmpty { "NOTES" }.uppercase(),
+            onClose = onClose
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            PillChip(
+                label = "Notes",
+                active = activeTab == 0,
+                onClick = { onSelectTab(0) }
+            )
+            PillChip(
+                label = "To-Do (${state.stickies.size})",
+                active = activeTab == 1,
+                onClick = { onSelectTab(1) }
+            )
+            PillChip(
+                label = "Darlings (${state.darlings.size})",
+                active = activeTab == 2,
+                onClick = { onSelectTab(2) }
+            )
+        }
+        HorizontalDivider(color = OstHairline)
+
+        when (activeTab) {
+            0 -> NotesEditorBody(state = state, modifier = Modifier.weight(1f))
+            1 -> PlaceholdersBody(stickies = state.stickies, modifier = Modifier.weight(1f))
+            else -> DarlingsBody(darlings = state.darlings, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun NotesEditorBody(
+    state: AuraXrUiState,
+    modifier: Modifier = Modifier
+) {
+    var draft by remember(state.bookId) { mutableStateOf(state.notesText) }
+    var focused by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state.notesText, focused) {
+        if (!focused && state.notesText != draft) {
+            draft = state.notesText
+        }
+    }
+
+    LaunchedEffect(draft, state.bookId) {
+        if (!state.inBook || state.bookId.isEmpty() || draft == state.notesText) return@LaunchedEffect
+        delay(600)
+        AuraXrStore.send("saveNotes", JSONObject().put("text", draft).toString())
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+    ) {
+        if (draft.isEmpty()) {
+            Text(
+                text = "Book notes…",
+                color = OstMuted,
+                fontSize = 14.sp,
+                fontFamily = FontFamily.Serif
+            )
+        }
+        BasicTextField(
+            value = draft,
+            onValueChange = { draft = it },
+            textStyle = TextStyle(
+                color = OstInk,
+                fontSize = 14.sp,
+                lineHeight = 22.sp,
+                fontFamily = FontFamily.Serif
+            ),
+            cursorBrush = SolidColor(NeoGold),
+            modifier = Modifier
+                .fillMaxSize()
+                .onFocusChanged { focused = it.isFocused }
+        )
+    }
+}
+
+@Composable
+private fun PlaceholdersBody(
+    stickies: List<XrStickyItem>,
+    modifier: Modifier = Modifier
+) {
+    if (stickies.isEmpty()) {
+        EmptyPaneHint("No open placeholders in this book.", modifier)
+        return
+    }
+    LazyColumn(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        items(stickies, key = { it.id }) { s ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(OstCardBg)
+                    .border(1.dp, OstHairline, RoundedCornerShape(10.dp))
+                    .clickable {
+                        AuraXrStore.send(
+                            "jumpSticky",
+                            JSONObject()
+                                .put("id", s.id)
+                                .put("chapterId", s.chapterId)
+                                .toString()
+                        )
+                    }
+                    .padding(12.dp)
+            ) {
+                if (s.chapterLabel.isNotEmpty()) {
+                    Text(
+                        text = s.chapterLabel,
+                        color = NeoGold,
+                        fontSize = 11.sp
+                    )
+                    Spacer(Modifier.height(4.dp))
+                }
+                Text(
+                    text = s.text.ifEmpty { "(no words yet)" },
+                    color = OstInk,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DarlingsBody(
+    darlings: List<XrDarlingItem>,
+    modifier: Modifier = Modifier
+) {
+    if (darlings.isEmpty()) {
+        EmptyPaneHint("Cut passages saved to Darlings appear here.", modifier)
+        return
+    }
+    LazyColumn(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        items(darlings, key = { it.id }) { d ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(OstCardBg)
+                    .border(1.dp, OstHairline, RoundedCornerShape(10.dp))
+                    .padding(12.dp)
+            ) {
+                Text(
+                    text = d.text,
+                    color = OstInk,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                    maxLines = 6,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = d.date,
+                        color = OstMuted,
+                        fontSize = 11.sp
+                    )
+                    PillChip(
+                        label = "Restore",
+                        active = true,
+                        onClick = {
+                            AuraXrStore.send(
+                                "restoreDarling",
+                                JSONObject().put("id", d.id).toString()
+                            )
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyPaneHint(text: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text = text, color = OstMuted, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun PaneHeader(title: String, onClose: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            color = OstMuted,
+            fontSize = 11.sp,
+            letterSpacing = 2.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = "✕",
+            color = OstMuted,
+            fontSize = 14.sp,
+            modifier = Modifier
+                .clickable(onClick = onClose)
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+        )
+    }
+}
+
+@Composable
+private fun PillChip(
+    label: String,
+    active: Boolean = false,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (active) NeoGoldTint else Color.Transparent)
+            .border(
+                width = 1.dp,
+                color = if (active) NeoGold else OstHairline,
+                shape = RoundedCornerShape(18.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 6.dp)
+    ) {
+        Text(
+            text = label,
+            color = if (active) NeoGold else OstInk,
+            fontSize = 12.sp,
+            maxLines = 1
+        )
+    }
+}

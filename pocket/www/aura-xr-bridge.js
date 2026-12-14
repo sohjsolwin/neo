@@ -1,0 +1,311 @@
+/* =========================== NEO AURA XR BRIDGE =========================== */
+/* Connects the live NEO editor state to Android XR native SpatialPanels and  */
+/* Orbiters via Capacitor's AuraXr plugin. Quietly inactive outside auraXr.   */
+
+(function () {
+  const cap = window.Capacitor;
+  if (!cap || !cap.registerPlugin) return;
+
+  let xr = null;
+  try { xr = cap.registerPlugin('AuraXr'); } catch { return; }
+  if (!xr || typeof xr.isXr !== 'function') return;
+
+  let enabled = false;
+  let lastSnapshot = '';
+  let syncTimer = null;
+  let cachedNotesBookId = '';
+  let cachedNotesText = '';
+  let loadingNotesFor = '';
+
+  const htmlToPlain = (html) => {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = html || '';
+    tmp.querySelectorAll('p, div, li, br').forEach((n) => n.after('\n'));
+    return (tmp.textContent || '')
+      .replace(/\u00A0/g, ' ')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  };
+
+  const escHtml = (s) => String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+  const plainToHtml = (text) => {
+    const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
+    if (lines.length === 1 && lines[0] === '') return '';
+    return lines.map((l) => (l === '' ? '<p><br></p>' : '<p>' + escHtml(l) + '</p>')).join('');
+  };
+
+  function chapterWords(chId) {
+    if (typeof wordCache !== 'undefined' && wordCache && typeof wordCache[chId] === 'number') {
+      return wordCache[chId];
+    }
+    if (typeof chapterHTML !== 'undefined' && chapterHTML && typeof chapterHTML[chId] === 'string' && typeof countWords === 'function') {
+      const tmp = document.createElement('div');
+      tmp.innerHTML = chapterHTML[chId];
+      return countWords(tmp.textContent || '');
+    }
+    return 0;
+  }
+
+  function loadBookNotes(bookId) {
+    if (!bookId || loadingNotesFor === bookId) return;
+    loadingNotesFor = bookId;
+    const reader = typeof auxRead === 'function'
+      ? auxRead(bookId, 'notes')
+      : (window.neo && window.neo.readAux ? window.neo.readAux(bookId, 'notes') : Promise.resolve(''));
+    Promise.resolve(reader).then((html) => {
+      if (typeof book !== 'undefined' && book && book.id === bookId) {
+        cachedNotesBookId = bookId;
+        cachedNotesText = htmlToPlain(html);
+        scheduleSync();
+      }
+    }).catch(() => {}).finally(() => {
+      if (loadingNotesFor === bookId) loadingNotesFor = '';
+    });
+  }
+
+  function buildPayload() {
+    const editor = document.getElementById('editor-view');
+    const hasBook = typeof book !== 'undefined' && !!book && !!editor && !editor.hidden;
+    const oledOn = !!(window.pocketOledOn && window.pocketOledOn()) && document.body.classList.contains('night');
+
+    if (!hasBook) {
+      cachedNotesBookId = '';
+      cachedNotesText = '';
+      return {
+        inBook: false,
+        bookId: '',
+        bookTitle: '',
+        isScript: false,
+        activeTab: 'manuscript',
+        wordCount: '',
+        goalText: '',
+        oledOn,
+        chapters: [],
+        notesText: '',
+        stickies: [],
+        darlings: []
+      };
+    }
+
+    const script = typeof isScript === 'function' && isScript();
+    const tab = typeof currentTab !== 'undefined' ? String(currentTab) : 'manuscript';
+    const curCh = typeof currentChapterId !== 'undefined' ? currentChapterId : null;
+    const openStickies = (typeof stickies !== 'undefined' && Array.isArray(stickies))
+      ? stickies.filter((s) => s && !s.resolved)
+      : [];
+
+    if (tab === 'notes') {
+      const auxEd = document.getElementById('aux-editor');
+      if (auxEd && auxEd.dataset.book === book.id && auxEd.dataset.kind === 'notes') {
+        cachedNotesBookId = book.id;
+        cachedNotesText = htmlToPlain(auxEd.innerHTML);
+      }
+    } else if (cachedNotesBookId !== book.id) {
+      loadBookNotes(book.id);
+    }
+
+    let chapters = [];
+    if (script) {
+      const items = [...document.querySelectorAll('#nav-list .nav-item')];
+      chapters = items.map((el, idx) => {
+        const labelEl = el.querySelector('.n-label');
+        const wordsEl = el.querySelector('.n-words');
+        const numWords = wordsEl ? parseInt(String(wordsEl.textContent || '').replace(/[^\d]/g, ''), 10) || 0 : 0;
+        return {
+          id: el.dataset.sceneId || el.dataset.id || String(idx),
+          label: (labelEl ? labelEl.textContent : el.textContent || '').trim(),
+          title: '',
+          words: numWords,
+          current: el.classList.contains('current'),
+          hasPlaceholder: !!el.querySelector('.n-flag, .notes-here')
+        };
+      });
+    } else {
+      const order = Array.isArray(book.chapterOrder) ? book.chapterOrder : [];
+      const titles = book.chapterTitles || {};
+      chapters = order.map((chId) => ({
+        id: chId,
+        label: typeof chapterName === 'function' ? chapterName(chId) : chId,
+        title: (titles[chId] || '').trim(),
+        words: chapterWords(chId),
+        current: chId === curCh,
+        hasPlaceholder: openStickies.some((s) => s.chapterId === chId)
+      }));
+    }
+
+    const stickyList = openStickies.map((s) => ({
+      id: String(s.id || ''),
+      chapterId: String(s.chapterId || ''),
+      chapterLabel: typeof stickyChapterLabel === 'function' ? stickyChapterLabel(s.chapterId) : '',
+      text: String(s.text || '')
+    }));
+
+    const darlingItems = (typeof darlings !== 'undefined' && Array.isArray(darlings))
+      ? darlings.slice(0, 80).map((d) => ({
+        id: String(d.id || ''),
+        text: String(d.text || htmlToPlain(d.html || '')).slice(0, 500),
+        date: String(d.date || '')
+      }))
+      : [];
+
+    const wordEl = document.getElementById('word-counter');
+    const goalEl = document.getElementById('goal-counter');
+
+    return {
+      inBook: true,
+      bookId: String(book.id || ''),
+      bookTitle: String(book.title || ''),
+      isScript: !!script,
+      activeTab: tab,
+      wordCount: wordEl ? String(wordEl.textContent || '').trim() : '',
+      goalText: goalEl ? String(goalEl.textContent || '').trim() : '',
+      oledOn,
+      chapters,
+      notesText: cachedNotesBookId === book.id ? cachedNotesText : '',
+      stickies: stickyList,
+      darlings: darlingItems
+    };
+  }
+
+  function pushSyncNow() {
+    if (!enabled) return;
+    try {
+      const payload = buildPayload();
+      const serialized = JSON.stringify(payload);
+      if (serialized === lastSnapshot) return;
+      lastSnapshot = serialized;
+      xr.syncState(payload).catch(() => {});
+    } catch { /* wait until editor initializes */ }
+  }
+
+  function scheduleSync() {
+    if (!enabled) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(pushSyncNow, 250);
+  }
+
+  window.auraXrCommand = (action, payloadJson) => {
+    let payload = {};
+    try { payload = payloadJson ? JSON.parse(payloadJson) : {}; } catch { payload = {}; }
+
+    if (action === 'setSpatialMode') {
+      document.body.classList.toggle('aura-xr-spatial', !!payload.spatial);
+      return;
+    }
+    if (action === 'toggleOled') {
+      const cur = !!(window.pocketOledOn && window.pocketOledOn()) && document.body.classList.contains('night');
+      const next = !cur;
+      if (window.pocketSetOled) window.pocketSetOled(next);
+      if (next && typeof library !== 'undefined' && library && library.pageTheme !== 'night' && window.pocketMenu) {
+        window.pocketMenu({ type: 'pageTheme', value: 'night' });
+      }
+      scheduleSync();
+      return;
+    }
+    if (action === 'backToShelf') {
+      if (typeof backToShelf === 'function') backToShelf();
+      scheduleSync();
+      return;
+    }
+    if (action === 'openSearch') {
+      if (typeof openSearch === 'function') openSearch();
+      return;
+    }
+    if (action === 'openMore') {
+      const more = document.getElementById('pocket-more');
+      if (more) more.click();
+      return;
+    }
+    if (action === 'switchTab') {
+      if (typeof switchTab === 'function' && payload.tab) switchTab(payload.tab);
+      scheduleSync();
+      return;
+    }
+    if (action === 'newChapter') {
+      if (typeof newChapter === 'function') newChapter();
+      scheduleSync();
+      return;
+    }
+    if (action === 'focusChapter') {
+      if (typeof switchTab === 'function' && typeof currentTab !== 'undefined' && currentTab !== 'manuscript') {
+        switchTab('manuscript');
+      }
+      if (typeof isScript === 'function' && isScript()) {
+        const items = [...document.querySelectorAll('#nav-list .nav-item')];
+        const target = items.find((el, i) => (el.dataset.sceneId || el.dataset.id || String(i)) === String(payload.id));
+        if (target) target.click();
+      } else if (typeof focusChapter === 'function' && payload.id) {
+        focusChapter(payload.id);
+      }
+      scheduleSync();
+      return;
+    }
+    if (action === 'jumpSticky') {
+      if (typeof switchTab === 'function' && typeof currentTab !== 'undefined' && currentTab !== 'manuscript') {
+        switchTab('manuscript');
+      }
+      const mark = payload.id ? document.querySelector(`.ph-mark[data-sid="${CSS.escape(String(payload.id))}"]`) : null;
+      if (mark) {
+        mark.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (typeof focusChapter === 'function' && payload.chapterId) {
+        focusChapter(payload.chapterId);
+      }
+      scheduleSync();
+      return;
+    }
+    if (action === 'restoreDarling') {
+      if (typeof restoreDarling === 'function' && payload.id) restoreDarling(payload.id);
+      scheduleSync();
+      return;
+    }
+    if (action === 'saveNotes') {
+      if (typeof book === 'undefined' || !book) return;
+      const text = String(payload.text || '');
+      const html = plainToHtml(text);
+      cachedNotesBookId = book.id;
+      cachedNotesText = text.trim();
+      const key = book.id + '/notes';
+      if (typeof auxPending !== 'undefined' && typeof flushAux === 'function') {
+        auxPending[key] = { bookId: book.id, kind: 'notes', html, inFlight: false };
+        flushAux();
+      } else if (window.neo && window.neo.writeAux) {
+        window.neo.writeAux(book.id, 'notes', html).catch(() => {});
+      }
+      const auxEd = document.getElementById('aux-editor');
+      if (auxEd && auxEd.dataset.book === book.id && auxEd.dataset.kind === 'notes') {
+        auxEd.innerHTML = html;
+      }
+      scheduleSync();
+    }
+  };
+
+  xr.isXr().then((res) => {
+    if (!res || !res.supported) return;
+    enabled = true;
+
+    // Default to pure-black transparent OST optics on Aura's first launch.
+    try {
+      if (localStorage.getItem('pocket-oled') === null && window.pocketSetOled) {
+        window.pocketSetOled(true);
+      }
+    } catch { /* ignore */ }
+
+    const obs = new MutationObserver(scheduleSync);
+    ['editor-view', 'nav-list', 'sticky-list', 'word-counter', 'goal-counter', 'tabs'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) obs.observe(el, { childList: true, subtree: true, attributes: true, characterData: true });
+    });
+    obs.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    document.addEventListener('input', scheduleSync, true);
+    document.addEventListener('click', scheduleSync, true);
+    setInterval(() => {
+      if (typeof book !== 'undefined' && book) pushSyncNow();
+    }, 1500);
+
+    pushSyncNow();
+  }).catch(() => { /* not on auraXr */ });
+})();

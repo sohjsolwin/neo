@@ -240,3 +240,18 @@ body.aura-dragging-text #bottombar .tab.aura-drop-hover {
   background: rgba(201, 168, 106, 0.24) !important; outline: 2px solid #c9a86a !important;
   transform: scale(1.06);
 }
+
+/* Immersive XR draggable 2D selection handles */
+.aura-sel-handle {
+  position: fixed; left: 0; top: 0; z-index: 1120;
+  width: 32px; height: 32px; display: flex; align-items: flex-start; justify-content: center;
+  touch-action: none; cursor: grab; user-select: none;
+}
+.aura-sel-handle[hidden] { display: none; }
+.aura-sel-drop {
+  width: 14px; height: 14px; background: #c9a86a; border: 2px solid #141414;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+.aura-sel-handle.start .aura-sel-drop { border-radius: 50% 0 50% 50%; transform: rotate(45deg); }
+.aura-sel-handle.end .aura-sel-drop { border-radius: 0 50% 50% 50%; transform: rotate(-45deg); }
+body.light .aura-sel-drop { background: #9c7a3c; border-color: #fbfaf7; }

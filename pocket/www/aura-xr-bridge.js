@@ -797,6 +797,9 @@
       if (el) obs.observe(el, { childList: true, subtree: true, attributes: true, characterData: true });
     });
     obs.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    const WORD_CHAR = /[^\s.,;:!?()[\]"'“”‘’—–-]/;
+    const isSpatial = () => document.body.classList.contains('aura-xr-spatial');
+
     function pointInSelection(x, y, selObj) {
       if (!selObj || !selObj.range) return false;
       const rects = [...selObj.range.getClientRects()].filter((rc) => rc.width > 0 && rc.height > 0);
@@ -813,10 +816,112 @@
       return x >= r.left - padX && x <= r.right + padX && y >= r.top - padTop && y <= r.bottom + padBottom;
     }
 
+    function caretFromPointInChapters(x, y) {
+      if (!document.caretRangeFromPoint) return null;
+      const r = document.caretRangeFromPoint(x, y);
+      if (!r) return null;
+      const node = r.startContainer.nodeType === 3 ? r.startContainer.parentElement : r.startContainer;
+      if (!node || !node.closest || !node.closest('#chapters .chapter-body')) return null;
+      return r;
+    }
+
+    function expandWordRange(caretRange) {
+      if (!caretRange || caretRange.startContainer.nodeType !== 3) return caretRange;
+      const node = caretRange.startContainer;
+      const text = node.textContent || '';
+      let s = caretRange.startOffset;
+      let e = caretRange.startOffset;
+      if (s > 0 && (s >= text.length || !WORD_CHAR.test(text[s])) && WORD_CHAR.test(text[s - 1])) s--;
+      e = s;
+      while (s > 0 && WORD_CHAR.test(text[s - 1])) s--;
+      while (e < text.length && WORD_CHAR.test(text[e])) e++;
+      const out = document.createRange();
+      out.setStart(node, s);
+      out.setEnd(node, e);
+      return out;
+    }
+
+    function ensureHandles() {
+      let startH = document.querySelector('.aura-sel-handle.start');
+      let endH = document.querySelector('.aura-sel-handle.end');
+      if (!startH) {
+        startH = document.createElement('div');
+        startH.className = 'aura-sel-handle start';
+        startH.hidden = true;
+        startH.innerHTML = '<div class="aura-sel-drop"></div>';
+        document.body.appendChild(startH);
+      }
+      if (!endH) {
+        endH = document.createElement('div');
+        endH.className = 'aura-sel-handle end';
+        endH.hidden = true;
+        endH.innerHTML = '<div class="aura-sel-drop"></div>';
+        document.body.appendChild(endH);
+      }
+      return [startH, endH];
+    }
+
+    function hideSelectionHandles() {
+      document.querySelectorAll('.aura-sel-handle').forEach((h) => { h.hidden = true; });
+    }
+
+    function updateSelectionHandles() {
+      if (!isSpatial() || drag || (typeof currentTab !== 'undefined' && currentTab !== 'manuscript')) {
+        hideSelectionHandles();
+        return;
+      }
+      const curSel = currentLiveManuscriptSelection();
+      if (!curSel) {
+        hideSelectionHandles();
+        return;
+      }
+      const rects = [...curSel.range.getClientRects()].filter((rc) => rc.width > 0 && rc.height > 0);
+      if (!rects.length) {
+        hideSelectionHandles();
+        return;
+      }
+      const [startH, endH] = ensureHandles();
+      const first = rects[0];
+      const last = rects[rects.length - 1];
+      startH.style.left = (first.left - 16) + 'px';
+      startH.style.top = (first.bottom - 2) + 'px';
+      startH.hidden = false;
+      endH.style.left = (last.right - 16) + 'px';
+      endH.style.top = (last.bottom - 2) + 'px';
+      endH.hidden = false;
+    }
+
+    function setOrderedRange(a, b) {
+      const sel = window.getSelection();
+      if (!sel || !a || !b) return;
+      const forward = a.compareBoundaryPoints(Range.START_TO_START, b) <= 0;
+      const first = forward ? a : b;
+      const last = forward ? b : a;
+      const merged = document.createRange();
+      merged.setStart(first.startContainer, first.startOffset);
+      merged.setEnd(last.endContainer, last.endOffset);
+      sel.removeAllRanges();
+      sel.addRange(merged);
+      captureManuscriptSelection();
+      updateSelectionHandles();
+      scheduleSync();
+    }
+
     let drag = null;
+    let selGesture = null;
+    let handleDrag = null;
+    let lpTimer = null;
     let suppressNextClick = false;
 
+    function clearLpTimer() {
+      if (lpTimer) {
+        clearTimeout(lpTimer);
+        lpTimer = null;
+      }
+    }
+
     function createDropOverlay(selText) {
+      hideSelectionHandles();
       const chip = document.createElement('div');
       chip.className = 'aura-drag-chip';
       chip.textContent = selText.trim().replace(/\s+/g, ' ');
@@ -844,7 +949,7 @@
       drag.ui.chip.style.left = x + 'px';
       drag.ui.chip.style.top = y + 'px';
 
-      const spatial = document.body.classList.contains('aura-xr-spatial');
+      const spatial = isSpatial();
       const notesTab = !spatial ? document.querySelector('#bottombar .tab[data-tab="notes"]') : null;
       const darlingsTab = !spatial ? document.querySelector('#bottombar .tab.darlings') : null;
 
@@ -871,10 +976,20 @@
       document.querySelectorAll('#bottombar .tab.aura-drop-hover').forEach((el) => el.classList.remove('aura-drop-hover'));
     }
 
+    document.addEventListener('contextmenu', (e) => {
+      if (isSpatial() && e.target && e.target.closest && e.target.closest('.chapter-body')) {
+        e.preventDefault();
+      }
+    }, true);
+
     document.addEventListener('touchstart', (e) => {
       if (e.touches.length !== 1) return;
       if (typeof currentTab !== 'undefined' && currentTab !== 'manuscript') return;
       const tTouch = e.touches[0];
+      if (tTouch.target && tTouch.target.closest && tTouch.target.closest('.aura-sel-handle')) {
+        e.preventDefault();
+        return;
+      }
       const body = tTouch.target && tTouch.target.closest ? tTouch.target.closest('.chapter-body') : null;
       if (!body) return;
       const curSel = currentLiveManuscriptSelection();
@@ -883,10 +998,33 @@
       }
     }, { capture: true, passive: false });
 
+    document.addEventListener('touchmove', (e) => {
+      if ((selGesture && selGesture.active) || handleDrag || (drag && drag.active)) {
+        e.preventDefault();
+      }
+    }, { capture: true, passive: false });
+
     document.addEventListener('pointerdown', (e) => {
+      clearLpTimer();
       drag = null;
+      selGesture = null;
+      handleDrag = null;
       if (e.button !== 0) return;
       if (typeof currentTab !== 'undefined' && currentTab !== 'manuscript') return;
+
+      const handleEl = e.target && e.target.closest ? e.target.closest('.aura-sel-handle') : null;
+      if (handleEl && isSpatial()) {
+        const curSel = currentLiveManuscriptSelection();
+        if (!curSel) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const fixed = curSel.range.cloneRange();
+        fixed.collapse(handleEl.classList.contains('end'));
+        handleDrag = { pointerId: e.pointerId, fixed };
+        try { document.documentElement.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+        return;
+      }
+
       const body = e.target && e.target.closest ? e.target.closest('.chapter-body') : null;
       if (!body) return;
 
@@ -903,10 +1041,59 @@
           ui: null
         };
         try { document.documentElement.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+        return;
+      }
+
+      if (isSpatial()) {
+        const anchor = caretFromPointInChapters(e.clientX, e.clientY);
+        if (!anchor) return;
+        const sg = {
+          pointerId: e.pointerId,
+          startX: e.clientX,
+          startY: e.clientY,
+          active: false,
+          snapWord: false,
+          anchor
+        };
+        selGesture = sg;
+        lpTimer = setTimeout(() => {
+          if (selGesture !== sg || sg.active) return;
+          sg.active = true;
+          sg.snapWord = true;
+          sg.anchor = expandWordRange(sg.anchor);
+          suppressNextClick = true;
+          setOrderedRange(sg.anchor, sg.anchor);
+          pushSyncNow();
+        }, 240);
       }
     }, true);
 
     document.addEventListener('pointermove', (e) => {
+      if (handleDrag && e.pointerId === handleDrag.pointerId) {
+        e.preventDefault();
+        const cur = caretFromPointInChapters(e.clientX, e.clientY - 14);
+        if (cur) setOrderedRange(handleDrag.fixed, cur);
+        return;
+      }
+
+      if (selGesture && e.pointerId === selGesture.pointerId) {
+        const dist = Math.hypot(e.clientX - selGesture.startX, e.clientY - selGesture.startY);
+        if (!selGesture.active) {
+          if (dist <= 8) return;
+          clearLpTimer();
+          selGesture.active = true;
+          suppressNextClick = true;
+          try { document.documentElement.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+        }
+        e.preventDefault();
+        const cur = caretFromPointInChapters(e.clientX, e.clientY);
+        if (cur) {
+          const targetRange = selGesture.snapWord ? expandWordRange(cur) : cur;
+          setOrderedRange(selGesture.anchor, targetRange);
+        }
+        return;
+      }
+
       if (!drag || e.pointerId !== drag.pointerId) return;
       const dx = e.clientX - drag.startX;
       const dy = e.clientY - drag.startY;
@@ -922,6 +1109,31 @@
     }, { capture: true, passive: false });
 
     function finishPointer(e) {
+      clearLpTimer();
+      if (handleDrag && (!e || e.pointerId === undefined || e.pointerId === handleDrag.pointerId)) {
+        const pid = handleDrag.pointerId;
+        handleDrag = null;
+        try { document.documentElement.releasePointerCapture(pid); } catch { /* ignore */ }
+        captureManuscriptSelection();
+        updateSelectionHandles();
+        pushSyncNow();
+        return;
+      }
+
+      if (selGesture && (!e || e.pointerId === undefined || e.pointerId === selGesture.pointerId)) {
+        const sg = selGesture;
+        selGesture = null;
+        if (sg.active) {
+          try { document.documentElement.releasePointerCapture(sg.pointerId); } catch { /* ignore */ }
+          suppressNextClick = true;
+          setTimeout(() => { suppressNextClick = false; }, 120);
+          captureManuscriptSelection();
+          updateSelectionHandles();
+          pushSyncNow();
+        }
+        return;
+      }
+
       if (!drag || (e && e.pointerId !== undefined && e.pointerId !== drag.pointerId)) return;
       const cur = drag;
       drag = null;
@@ -943,12 +1155,16 @@
             sel.addRange(caret);
           }
         }
+        hideSelectionHandles();
         return;
       }
 
       suppressNextClick = true;
       setTimeout(() => { suppressNextClick = false; }, 120);
-      if (!e || e.type !== 'pointerup' || !cur.hoverTarget) return;
+      if (!e || e.type !== 'pointerup' || !cur.hoverTarget) {
+        updateSelectionHandles();
+        return;
+      }
 
       if (cur.hoverTarget === 'darlings') {
         lastSel = cur.sel;
@@ -956,6 +1172,7 @@
         if (typeof moveSelectionToDarlings === 'function' && cur.sel.text.trim()) {
           Promise.resolve(moveSelectionToDarlings(cur.sel.html, cur.sel.text)).finally(() => {
             lastSel = null;
+            hideSelectionHandles();
             scheduleSync();
           });
         }
@@ -963,6 +1180,7 @@
         if (appendBookNotes(cur.sel.text) && typeof toast === 'function') {
           toast(typeof t === 'function' ? t('Copied to Notes') : 'Copied to Notes');
         }
+        updateSelectionHandles();
       }
     }
 
@@ -972,11 +1190,18 @@
       finishPointer(e);
     }, true);
 
+    const scrollerEl = document.getElementById('paper-scroll');
+    if (scrollerEl) {
+      scrollerEl.addEventListener('scroll', updateSelectionHandles, { passive: true });
+    }
+
     document.addEventListener('selectionchange', () => {
       const ae = document.activeElement;
       if (captureManuscriptSelection()) {
+        updateSelectionHandles();
         scheduleSync();
       } else if (ae && ae.closest && ae.closest('.chapter-body')) {
+        hideSelectionHandles();
         if (lastSel) {
           lastSel = null;
           scheduleSync();
@@ -985,6 +1210,7 @@
     });
     document.addEventListener('input', () => {
       lastSel = null;
+      hideSelectionHandles();
       scheduleSync();
     }, true);
     document.addEventListener('click', (e) => {

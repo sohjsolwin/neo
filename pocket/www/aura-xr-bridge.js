@@ -206,6 +206,8 @@
     const editor = document.getElementById('editor-view');
     const hasBook = typeof book !== 'undefined' && !!book && !!editor && !editor.hidden;
     const oledOn = !!(window.pocketOledOn && window.pocketOledOn()) && document.body.classList.contains('night');
+    const pageTheme = (typeof library !== 'undefined' && library && library.pageTheme)
+      || (document.body.classList.contains('light') ? 'light' : (document.body.classList.contains('night') ? 'night' : 'paper'));
 
     if (!hasBook) {
       cachedNotesBookId = '';
@@ -219,6 +221,7 @@
         wordCount: '',
         goalText: '',
         oledOn,
+        pageTheme,
         chapters: [],
         notesText: '',
         stickies: [],
@@ -304,6 +307,7 @@
       wordCount: wordEl ? String(wordEl.textContent || '').trim() : '',
       goalText: goalEl ? String(goalEl.textContent || '').trim() : '',
       oledOn,
+      pageTheme,
       chapters,
       notesText: cachedNotesBookId === book.id ? cachedNotesText : '',
       stickies: stickyList,
@@ -374,6 +378,17 @@
         injectXrMenuRow();
       }
       scheduleSync();
+      return;
+    }
+    if (action === 'openStats') {
+      if (typeof openStats === 'function') openStats();
+      scheduleSync();
+      return;
+    }
+    if (action === 'cycleWordCount') {
+      const wc = document.getElementById('word-counter');
+      if (wc) wc.click();
+      pushSyncNow();
       return;
     }
     if (action === 'switchTab') {

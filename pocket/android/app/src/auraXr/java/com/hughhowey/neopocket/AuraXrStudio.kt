@@ -92,19 +92,70 @@ import androidx.xr.scenecore.scene
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 
-private val OstBlack = Color(0xFF000000)
-private val OstPillBg = Color(0xEB0A0A0A)
-private val OstCardBg = Color(0xFF0C0C0C)
-private val OstHairline = Color(0xFF262626)
-private val OstInk = Color(0xFFE4E0D5)
-private val OstMuted = Color(0xFF9A958A)
 private val NeoGold = Color(0xFFC9A86A)
 private val NeoGoldTint = Color(0x29C9A86A)
 private val NeoRed = Color(0xFFC0392B)
 
+private data class StudioPalette(
+    val bg: Color,
+    val card: Color,
+    val pillBg: Color,
+    val hairline: Color,
+    val ink: Color,
+    val muted: Color,
+    val accent: Color,
+    val accentTint: Color
+)
+
+private fun studioPaletteFor(pageTheme: String, oledOn: Boolean): StudioPalette = when {
+    pageTheme == "light" -> StudioPalette(
+        bg = Color(0xFFF5F2EC),
+        card = Color(0xFFFBFAF7),
+        pillBg = Color(0xF0F5F2EC),
+        hairline = Color(0xFFDCD7CE),
+        ink = Color(0xFF2B2926),
+        muted = Color(0xFF6A665E),
+        accent = Color(0xFF9C7A3C),
+        accentTint = Color(0x26C9A86A)
+    )
+    pageTheme == "paper" -> StudioPalette(
+        bg = Color(0xFF1E1E1E),
+        card = Color(0xFF262524),
+        pillBg = Color(0xEB1E1E1E),
+        hairline = Color(0xFF33312F),
+        ink = Color(0xFFDDDAD2),
+        muted = Color(0xFF9A958A),
+        accent = NeoGold,
+        accentTint = NeoGoldTint
+    )
+    pageTheme == "night" && !oledOn -> StudioPalette(
+        bg = Color(0xFF191919),
+        card = Color(0xFF232221),
+        pillBg = Color(0xEB1D1D1D),
+        hairline = Color(0xFF2E2D2B),
+        ink = Color(0xFFD6D2C6),
+        muted = Color(0xFF918B7D),
+        accent = NeoGold,
+        accentTint = NeoGoldTint
+    )
+    else -> StudioPalette(
+        bg = Color(0xFF000000),
+        card = Color(0xFF0C0C0C),
+        pillBg = Color(0xEB0A0A0A),
+        hairline = Color(0xFF262626),
+        ink = Color(0xFFE4E0D5),
+        muted = Color(0xFF9A958A),
+        accent = NeoGold,
+        accentTint = NeoGoldTint
+    )
+}
+
 @Composable
 fun AuraXrStudio(webView: WebView) {
     val state by AuraXrStore.state.collectAsState()
+    val palette = remember(state.pageTheme, state.oledOn) {
+        studioPaletteFor(state.pageTheme, state.oledOn)
+    }
     val spatialEnabled = LocalSpatialCapabilities.current.isSpatialUiEnabled
     val session = LocalSession.current
 
@@ -143,6 +194,7 @@ fun AuraXrStudio(webView: WebView) {
                     ) {
                         ChaptersSpatialPane(
                             state = state,
+                            palette = palette,
                             onClose = { showChapters = false }
                         )
                     }
@@ -159,7 +211,7 @@ fun AuraXrStudio(webView: WebView) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(OstBlack)
+                            .background(palette.bg)
                     ) {
                         WebPanelContent(webView = webView)
 
@@ -168,10 +220,11 @@ fun AuraXrStudio(webView: WebView) {
                                 OrbiterPosition.EdgeAlignment.Outside,
                                 DpVolumeOffset(y = (-24).dp, z = 12.dp)
                             ),
-                            shape = SpatialRoundedCornerShape(CornerSize(24.dp))
+                            shape = SpatialRoundedCornerShape(CornerSize(26.dp))
                         ) {
                             StudioOrbiterBar(
                                 state = state,
+                                palette = palette,
                                 showChapters = showChapters,
                                 showNotes = showNotes,
                                 quiet = quietOrbiter,
@@ -187,7 +240,7 @@ fun AuraXrStudio(webView: WebView) {
                 if (state.inBook && showNotes) {
                     SpatialPanel(
                         modifier = SubspaceModifier
-                            .width(360.dp)
+                            .width(380.dp)
                             .height(680.dp)
                             .movable()
                             .resizable(),
@@ -195,6 +248,7 @@ fun AuraXrStudio(webView: WebView) {
                     ) {
                         NotesSpatialPane(
                             state = state,
+                            palette = palette,
                             activeTab = rightTab,
                             onSelectTab = { rightTab = it },
                             onClose = { showNotes = false }
@@ -207,7 +261,7 @@ fun AuraXrStudio(webView: WebView) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(OstBlack)
+                .background(palette.bg)
         ) {
             WebPanelContent(webView = webView)
         }
@@ -217,6 +271,7 @@ fun AuraXrStudio(webView: WebView) {
 @Composable
 private fun StudioOrbiterBar(
     state: AuraXrUiState,
+    palette: StudioPalette,
     showChapters: Boolean,
     showNotes: Boolean,
     quiet: Boolean,
@@ -229,14 +284,14 @@ private fun StudioOrbiterBar(
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(20.dp))
-                .background(OstPillBg)
-                .border(1.dp, OstHairline, RoundedCornerShape(20.dp))
+                .background(palette.pillBg)
+                .border(1.dp, palette.hairline, RoundedCornerShape(20.dp))
                 .clickable(onClick = onToggleQuiet)
                 .padding(horizontal = 14.dp, vertical = 8.dp)
         ) {
             Text(
                 text = "NEO ◦",
-                color = NeoGold,
+                color = palette.accent,
                 fontSize = 12.sp,
                 letterSpacing = 1.5.sp
             )
@@ -246,75 +301,89 @@ private fun StudioOrbiterBar(
 
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(24.dp))
-            .background(OstPillBg)
-            .border(1.dp, OstHairline, RoundedCornerShape(24.dp))
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .clip(RoundedCornerShape(26.dp))
+            .background(palette.pillBg)
+            .border(1.dp, palette.hairline, RoundedCornerShape(26.dp))
+            .padding(horizontal = 18.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (state.inBook) {
-            PillChip(
+            OrbiterChip(
                 label = "‹ Shelf",
+                palette = palette,
                 onClick = { AuraXrStore.send("backToShelf") }
             )
-            PillChip(
+            OrbiterChip(
                 label = if (state.isScript) "Scenes" else "Chapters",
+                palette = palette,
                 active = showChapters,
                 onClick = onToggleChapters
             )
-            PillChip(
+            OrbiterChip(
                 label = "Outline",
+                palette = palette,
                 active = state.activeTab == "outline",
                 onClick = {
                     val next = if (state.activeTab == "outline") "manuscript" else "outline"
                     AuraXrStore.send("switchTab", JSONObject().put("tab", next).toString())
                 }
             )
-            OrbiterDivider()
+            OrbiterDivider(palette = palette)
+            if (state.goalText.isNotEmpty()) {
+                OrbiterCounter(
+                    text = state.goalText,
+                    palette = palette,
+                    onClick = { AuraXrStore.send("openStats") }
+                )
+            }
             if (state.wordCount.isNotEmpty()) {
-                Text(
+                OrbiterCounter(
                     text = state.wordCount,
-                    color = OstMuted,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 6.dp)
+                    palette = palette,
+                    onClick = { AuraXrStore.send("cycleWordCount") }
                 )
             }
             HoverIconChip(
                 hoverLabel = "Quiet",
+                palette = palette,
                 onClick = onToggleQuiet
             ) { tint ->
                 QuietIcon(tint = tint)
             }
-            OrbiterDivider()
+            OrbiterDivider(palette = palette)
             HoverIconChip(
                 hoverLabel = "Find",
+                palette = palette,
                 active = state.searchOpen,
                 onClick = { AuraXrStore.send("toggleSearch") }
             ) { tint ->
                 SearchIcon(tint = tint)
             }
-            PillChip(
+            OrbiterChip(
                 label = "Notes",
+                palette = palette,
                 active = showNotes,
                 onClick = onToggleNotes
             )
-            PillChip(
+            OrbiterChip(
                 label = "⋯",
+                palette = palette,
                 active = state.menuOpen,
                 onClick = { AuraXrStore.send("openMore") }
             )
         } else {
             Text(
                 text = "NEO XR",
-                color = NeoGold,
+                color = palette.accent,
                 fontSize = 12.sp,
                 letterSpacing = 2.sp,
                 modifier = Modifier.padding(horizontal = 8.dp)
             )
-            OrbiterDivider()
+            OrbiterDivider(palette = palette)
             HoverIconChip(
                 hoverLabel = "Pure Black",
+                palette = palette,
                 active = state.oledOn,
                 onClick = { AuraXrStore.send("toggleOled") }
             ) { tint ->
@@ -322,12 +391,14 @@ private fun StudioOrbiterBar(
             }
             HoverIconChip(
                 hoverLabel = "Home",
+                palette = palette,
                 onClick = onHomeSpace
             ) { tint ->
                 SpaceModeIcon(expand = false, tint = tint)
             }
             HoverIconChip(
                 hoverLabel = "Quiet",
+                palette = palette,
                 onClick = onToggleQuiet
             ) { tint ->
                 QuietIcon(tint = tint)
@@ -339,6 +410,7 @@ private fun StudioOrbiterBar(
 @Composable
 private fun ChaptersSpatialPane(
     state: AuraXrUiState,
+    palette: StudioPalette,
     onClose: () -> Unit
 ) {
     val listState = rememberLazyListState()
@@ -380,14 +452,15 @@ private fun ChaptersSpatialPane(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(OstBlack)
-            .border(1.dp, OstHairline, RoundedCornerShape(22.dp))
+            .background(palette.bg)
+            .border(1.dp, palette.hairline, RoundedCornerShape(22.dp))
     ) {
         PaneHeader(
             title = if (state.isScript) "SCENES" else "CHAPTERS",
+            palette = palette,
             onClose = onClose
         )
-        HorizontalDivider(color = OstHairline)
+        HorizontalDivider(color = palette.hairline)
 
         LazyColumn(
             state = listState,
@@ -411,7 +484,7 @@ private fun ChaptersSpatialPane(
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp)
                                 .height(2.dp)
-                                .background(NeoGold)
+                                .background(palette.accent)
                         )
                     }
                     Row(
@@ -425,7 +498,7 @@ private fun ChaptersSpatialPane(
                                             alpha = 0.88f
                                         }
                                         .clip(RoundedCornerShape(8.dp))
-                                        .border(1.dp, NeoGold, RoundedCornerShape(8.dp))
+                                        .border(1.dp, palette.accent, RoundedCornerShape(8.dp))
                                 } else {
                                     Modifier
                                 }
@@ -458,7 +531,7 @@ private fun ChaptersSpatialPane(
                                     JSONObject().put("id", ch.id).toString()
                                 )
                             }
-                            .background(if (ch.current) OstCardBg else Color.Transparent)
+                            .background(if (ch.current) palette.card else Color.Transparent)
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -466,14 +539,14 @@ private fun ChaptersSpatialPane(
                             modifier = Modifier
                                 .width(3.dp)
                                 .height(26.dp)
-                                .background(if (ch.current) NeoGold else Color.Transparent)
+                                .background(if (ch.current) palette.accent else Color.Transparent)
                         )
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = ch.label,
-                                    color = if (ch.current) OstInk else OstMuted,
+                                    color = if (ch.current) palette.ink else palette.muted,
                                     fontSize = 13.sp,
                                     fontWeight = if (ch.current) FontWeight.SemiBold else FontWeight.Normal,
                                     maxLines = 1,
@@ -492,7 +565,7 @@ private fun ChaptersSpatialPane(
                             if (ch.title.isNotEmpty()) {
                                 Text(
                                     text = ch.title,
-                                    color = OstInk,
+                                    color = palette.ink,
                                     fontSize = 12.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -502,7 +575,7 @@ private fun ChaptersSpatialPane(
                         if (ch.words > 0) {
                             Text(
                                 text = ch.words.toString(),
-                                color = OstMuted,
+                                color = palette.muted,
                                 fontSize = 11.sp
                             )
                         }
@@ -510,7 +583,7 @@ private fun ChaptersSpatialPane(
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 text = "⋮⋮",
-                                color = if (isDragging) NeoGold else OstMuted,
+                                color = if (isDragging) palette.accent else palette.muted,
                                 fontSize = 12.sp,
                                 modifier = Modifier
                                     .pointerInput(ch.id) {
@@ -539,7 +612,7 @@ private fun ChaptersSpatialPane(
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp)
                                 .height(2.dp)
-                                .background(NeoGold)
+                                .background(palette.accent)
                         )
                     }
                 }
@@ -547,7 +620,7 @@ private fun ChaptersSpatialPane(
         }
 
         if (!state.isScript) {
-            HorizontalDivider(color = OstHairline)
+            HorizontalDivider(color = palette.hairline)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -557,7 +630,7 @@ private fun ChaptersSpatialPane(
             ) {
                 Text(
                     text = "+ Chapter",
-                    color = NeoGold,
+                    color = palette.accent,
                     fontSize = 13.sp
                 )
             }
@@ -568,6 +641,7 @@ private fun ChaptersSpatialPane(
 @Composable
 private fun NotesSpatialPane(
     state: AuraXrUiState,
+    palette: StudioPalette,
     activeTab: Int,
     onSelectTab: (Int) -> Unit,
     onClose: () -> Unit
@@ -578,11 +652,12 @@ private fun NotesSpatialPane(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(OstBlack)
-            .border(1.dp, OstHairline, RoundedCornerShape(22.dp))
+            .background(palette.bg)
+            .border(1.dp, palette.hairline, RoundedCornerShape(22.dp))
     ) {
         PaneHeader(
             title = state.bookTitle.ifEmpty { "NOTES" }.uppercase(),
+            palette = palette,
             onClose = onClose
         )
         Row(
@@ -593,6 +668,7 @@ private fun NotesSpatialPane(
         ) {
             PillChip(
                 label = "Notes",
+                palette = palette,
                 active = activeTab == 0 || notesTabDragOver,
                 onClick = { onSelectTab(0) },
                 modifier = textDropModifier(
@@ -608,11 +684,13 @@ private fun NotesSpatialPane(
             )
             PillChip(
                 label = "To-Do (${state.stickies.size})",
+                palette = palette,
                 active = activeTab == 1,
                 onClick = { onSelectTab(1) }
             )
             PillChip(
                 label = "Darlings (${state.darlings.size})",
+                palette = palette,
                 active = activeTab == 2 || darlingsTabDragOver,
                 onClick = { onSelectTab(2) },
                 modifier = textDropModifier(
@@ -627,14 +705,15 @@ private fun NotesSpatialPane(
                 )
             )
         }
-        HorizontalDivider(color = OstHairline)
+        HorizontalDivider(color = palette.hairline)
 
         when (activeTab) {
-            0 -> NotesEditorBody(state = state, modifier = Modifier.weight(1f))
-            1 -> PlaceholdersBody(stickies = state.stickies, modifier = Modifier.weight(1f))
+            0 -> NotesEditorBody(state = state, palette = palette, modifier = Modifier.weight(1f))
+            1 -> PlaceholdersBody(stickies = state.stickies, palette = palette, modifier = Modifier.weight(1f))
             else -> DarlingsBody(
                 darlings = state.darlings,
                 hasSelection = state.hasSelection,
+                palette = palette,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -644,6 +723,7 @@ private fun NotesSpatialPane(
 @Composable
 private fun NotesEditorBody(
     state: AuraXrUiState,
+    palette: StudioPalette,
     modifier: Modifier = Modifier
 ) {
     var draft by remember(state.bookId) { mutableStateOf(state.notesText) }
@@ -670,8 +750,8 @@ private fun NotesEditorBody(
                     Modifier
                         .padding(8.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(NeoGoldTint)
-                        .border(1.dp, NeoGold, RoundedCornerShape(12.dp))
+                        .background(palette.accentTint)
+                        .border(1.dp, palette.accent, RoundedCornerShape(12.dp))
                 } else {
                     Modifier
                 }
@@ -698,7 +778,7 @@ private fun NotesEditorBody(
             ) {
                 Text(
                     text = "Drop to add to Notes",
-                    color = NeoGold,
+                    color = palette.accent,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium
                 )
@@ -713,7 +793,7 @@ private fun NotesEditorBody(
             if (draft.isEmpty()) {
                 Text(
                     text = "Book notes…",
-                    color = OstMuted,
+                    color = palette.muted,
                     fontSize = 14.sp,
                     fontFamily = FontFamily.Serif
                 )
@@ -722,12 +802,12 @@ private fun NotesEditorBody(
                 value = draft,
                 onValueChange = { draft = it },
                 textStyle = TextStyle(
-                    color = OstInk,
+                    color = palette.ink,
                     fontSize = 14.sp,
                     lineHeight = 22.sp,
                     fontFamily = FontFamily.Serif
                 ),
-                cursorBrush = SolidColor(NeoGold),
+                cursorBrush = SolidColor(palette.accent),
                 modifier = Modifier
                     .fillMaxSize()
                     .onFocusChanged { focused = it.isFocused }
@@ -739,10 +819,11 @@ private fun NotesEditorBody(
 @Composable
 private fun PlaceholdersBody(
     stickies: List<XrStickyItem>,
+    palette: StudioPalette,
     modifier: Modifier = Modifier
 ) {
     if (stickies.isEmpty()) {
-        EmptyPaneHint("No open placeholders in this book.", modifier)
+        EmptyPaneHint("No open placeholders in this book.", palette, modifier)
         return
     }
     LazyColumn(
@@ -755,8 +836,8 @@ private fun PlaceholdersBody(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(OstCardBg)
-                    .border(1.dp, OstHairline, RoundedCornerShape(10.dp))
+                    .background(palette.card)
+                    .border(1.dp, palette.hairline, RoundedCornerShape(10.dp))
                     .clickable {
                         AuraXrStore.send(
                             "jumpSticky",
@@ -771,14 +852,14 @@ private fun PlaceholdersBody(
                 if (s.chapterLabel.isNotEmpty()) {
                     Text(
                         text = s.chapterLabel,
-                        color = NeoGold,
+                        color = palette.accent,
                         fontSize = 11.sp
                     )
                     Spacer(Modifier.height(4.dp))
                 }
                 Text(
                     text = s.text.ifEmpty { "(no words yet)" },
-                    color = OstInk,
+                    color = palette.ink,
                     fontSize = 13.sp,
                     lineHeight = 18.sp
                 )
@@ -791,6 +872,7 @@ private fun PlaceholdersBody(
 private fun DarlingsBody(
     darlings: List<XrDarlingItem>,
     hasSelection: Boolean,
+    palette: StudioPalette,
     modifier: Modifier = Modifier
 ) {
     var dragOver by remember { mutableStateOf(false) }
@@ -803,8 +885,8 @@ private fun DarlingsBody(
                     Modifier
                         .padding(8.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(NeoGoldTint)
-                        .border(1.dp, NeoGold, RoundedCornerShape(12.dp))
+                        .background(palette.accentTint)
+                        .border(1.dp, palette.accent, RoundedCornerShape(12.dp))
                 } else {
                     Modifier
                 }
@@ -830,7 +912,7 @@ private fun DarlingsBody(
             ) {
                 Text(
                     text = "Drop here to save as a Darling",
-                    color = NeoGold,
+                    color = palette.accent,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium
                 )
@@ -841,15 +923,15 @@ private fun DarlingsBody(
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 8.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(NeoGoldTint)
-                    .border(1.dp, NeoGold, RoundedCornerShape(10.dp))
+                    .background(palette.accentTint)
+                    .border(1.dp, palette.accent, RoundedCornerShape(10.dp))
                     .clickable { AuraXrStore.send("darlingFromSelection") }
                     .padding(vertical = 10.dp, horizontal = 12.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "+ Save Selection to Darlings",
-                    color = NeoGold,
+                    color = palette.accent,
                     fontSize = 13.sp
                 )
             }
@@ -858,6 +940,7 @@ private fun DarlingsBody(
         if (darlings.isEmpty()) {
             EmptyPaneHint(
                 "Drag a passage here from the manuscript, or select text and tap Save Selection. It leaves your book but is never lost.",
+                palette,
                 Modifier.weight(1f)
             )
             return
@@ -875,13 +958,13 @@ private fun DarlingsBody(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(OstCardBg)
-                        .border(1.dp, OstHairline, RoundedCornerShape(10.dp))
+                        .background(palette.card)
+                        .border(1.dp, palette.hairline, RoundedCornerShape(10.dp))
                         .padding(12.dp)
                 ) {
                     Text(
                         text = d.text,
-                        color = OstInk,
+                        color = palette.ink,
                         fontSize = 13.sp,
                         lineHeight = 19.sp,
                         maxLines = 6,
@@ -895,11 +978,12 @@ private fun DarlingsBody(
                     ) {
                         Text(
                             text = d.date,
-                            color = OstMuted,
+                            color = palette.muted,
                             fontSize = 11.sp
                         )
                         PillChip(
                             label = "Restore",
+                            palette = palette,
                             active = true,
                             onClick = {
                                 AuraXrStore.send(
@@ -949,19 +1033,19 @@ private fun textDropModifier(
 }
 
 @Composable
-private fun EmptyPaneHint(text: String, modifier: Modifier = Modifier) {
+private fun EmptyPaneHint(text: String, palette: StudioPalette, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(text = text, color = OstMuted, fontSize = 13.sp)
+        Text(text = text, color = palette.muted, fontSize = 13.sp)
     }
 }
 
 @Composable
-private fun PaneHeader(title: String, onClose: () -> Unit) {
+private fun PaneHeader(title: String, palette: StudioPalette, onClose: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -970,7 +1054,7 @@ private fun PaneHeader(title: String, onClose: () -> Unit) {
     ) {
         Text(
             text = title,
-            color = OstMuted,
+            color = palette.muted,
             fontSize = 11.sp,
             letterSpacing = 2.sp,
             maxLines = 1,
@@ -979,7 +1063,7 @@ private fun PaneHeader(title: String, onClose: () -> Unit) {
         )
         Text(
             text = "✕",
-            color = OstMuted,
+            color = palette.muted,
             fontSize = 14.sp,
             modifier = Modifier
                 .clickable(onClick = onClose)
@@ -989,19 +1073,95 @@ private fun PaneHeader(title: String, onClose: () -> Unit) {
 }
 
 @Composable
-private fun OrbiterDivider() {
+private fun OrbiterDivider(palette: StudioPalette) {
     Box(
         modifier = Modifier
-            .padding(horizontal = 2.dp)
+            .padding(horizontal = 6.dp)
             .width(1.dp)
-            .height(18.dp)
-            .background(OstHairline)
+            .height(16.dp)
+            .background(palette.hairline)
     )
+}
+
+@Composable
+private fun OrbiterCounter(
+    text: String,
+    palette: StudioPalette,
+    onClick: () -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val hovered by interactionSource.collectIsHoveredAsState()
+
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (hovered) palette.accentTint else Color.Transparent)
+            .hoverable(interactionSource)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+    ) {
+        Text(
+            text = text,
+            color = if (hovered) palette.ink else palette.muted,
+            fontSize = 12.sp,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun OrbiterChip(
+    label: String,
+    palette: StudioPalette,
+    active: Boolean = false,
+    onClick: () -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val hovered by interactionSource.collectIsHoveredAsState()
+
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                when {
+                    active -> palette.accentTint
+                    hovered -> palette.ink.copy(alpha = 0.08f)
+                    else -> Color.Transparent
+                }
+            )
+            .then(
+                if (active) Modifier.border(1.dp, palette.accent, RoundedCornerShape(18.dp))
+                else Modifier
+            )
+            .hoverable(interactionSource)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+    ) {
+        Text(
+            text = label,
+            color = when {
+                active -> palette.accent
+                hovered -> palette.ink
+                else -> palette.ink.copy(alpha = 0.84f)
+            },
+            fontSize = 13.sp,
+            maxLines = 1
+        )
+    }
 }
 
 @Composable
 private fun HoverIconChip(
     hoverLabel: String,
+    palette: StudioPalette,
     active: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1009,16 +1169,15 @@ private fun HoverIconChip(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val hovered by interactionSource.collectIsHoveredAsState()
-    val tint = if (active || hovered) NeoGold else OstInk
+    val tint = if (active || hovered) palette.accent else palette.ink.copy(alpha = 0.84f)
 
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(18.dp))
-            .background(if (active || hovered) NeoGoldTint else Color.Transparent)
-            .border(
-                width = 1.dp,
-                color = if (active || hovered) NeoGold else OstHairline,
-                shape = RoundedCornerShape(18.dp)
+            .background(if (active || hovered) palette.accentTint else Color.Transparent)
+            .then(
+                if (active || hovered) Modifier.border(1.dp, palette.accent, RoundedCornerShape(18.dp))
+                else Modifier
             )
             .hoverable(interactionSource)
             .clickable(
@@ -1144,6 +1303,7 @@ private fun SpaceModeIcon(expand: Boolean, tint: Color) {
 @Composable
 private fun PillChip(
     label: String,
+    palette: StudioPalette,
     active: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -1151,18 +1311,18 @@ private fun PillChip(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(18.dp))
-            .background(if (active) NeoGoldTint else Color.Transparent)
+            .background(if (active) palette.accentTint else Color.Transparent)
             .border(
                 width = 1.dp,
-                color = if (active) NeoGold else OstHairline,
+                color = if (active) palette.accent else palette.hairline,
                 shape = RoundedCornerShape(18.dp)
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 6.dp)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
         Text(
             text = label,
-            color = if (active) NeoGold else OstInk,
+            color = if (active) palette.accent else palette.ink,
             fontSize = 12.sp,
             maxLines = 1
         )

@@ -95,6 +95,7 @@ class AuraXrPlugin : Plugin() {
             wordCount = call.getString("wordCount", "") ?: "",
             goalText = call.getString("goalText", "") ?: "",
             oledOn = call.getBoolean("oledOn", true) == true,
+            pageTheme = call.getString("pageTheme", "night") ?: "night",
             chapters = chapters,
             notesText = call.getString("notesText", "") ?: "",
             stickies = stickies,

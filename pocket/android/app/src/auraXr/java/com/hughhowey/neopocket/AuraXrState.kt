@@ -33,6 +33,7 @@ data class AuraXrUiState(
     val wordCount: String = "",
     val goalText: String = "",
     val oledOn: Boolean = true,
+    val pageTheme: String = "night",
     val chapters: List<XrChapterItem> = emptyList(),
     val notesText: String = "",
     val stickies: List<XrStickyItem> = emptyList(),

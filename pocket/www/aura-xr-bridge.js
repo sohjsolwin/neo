@@ -211,6 +211,11 @@
         chapters: [],
         cardsTitle: 'Cards',
         cards: [],
+        notesPage: 'book',
+        notesPages: [],
+        notesSide: { mode: 'book', title: 'Across the book', chapterId: '', outlineNote: '', placeholders: [], darlings: [] },
+        looseCards: [],
+        canAddLooseCard: false,
         notesText: '',
         stickies: [],
         darlings: [],
@@ -348,6 +353,103 @@
       }
     }
 
+    const activeNotesPage = typeof notesPage !== 'undefined' ? String(notesPage || 'book') : 'book';
+    const countWordsSafe = (txt) => (txt && typeof countWords === 'function' ? countWords(txt) : 0);
+    const previewOf = (txt) => String(txt || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    const notesPages = [];
+    let notesSide = {
+      mode: 'book',
+      title: typeof t === 'function' ? t('Across the book') : 'Across the book',
+      chapterId: '',
+      outlineNote: '',
+      placeholders: [],
+      darlings: []
+    };
+
+    if (tab === 'notes') {
+      const bookPeek = typeof notesPeeksBook !== 'undefined' ? notesPeeksBook : '';
+      const chPeeks = typeof notesPeeks !== 'undefined' && notesPeeks ? notesPeeks : {};
+      notesPages.push({
+        id: 'book',
+        label: typeof t === 'function' ? t('The Book') : 'The Book',
+        words: countWordsSafe(bookPeek),
+        preview: previewOf(bookPeek),
+        current: activeNotesPage === 'book',
+        isWritingChapter: false
+      });
+      const showChNotes = (chId) => (typeof featureOn === 'function' && featureOn('notesPages')) || !!chPeeks[chId];
+      for (const chId of (Array.isArray(book.chapterOrder) ? book.chapterOrder : [])) {
+        if ((typeof isStory === 'function' && !isStory(chId)) || !showChNotes(chId)) continue;
+        const peek = chPeeks[chId] || '';
+        notesPages.push({
+          id: chId,
+          label: typeof notesLabel === 'function' ? notesLabel(chId) : chId,
+          words: countWordsSafe(peek),
+          preview: previewOf(peek),
+          current: activeNotesPage === chId,
+          isWritingChapter: chId === curCh
+        });
+      }
+
+      const orderOf = (cid) => (Array.isArray(book.chapterOrder) ? book.chapterOrder.indexOf(cid) : -1);
+      const inBookStickies = openStickies.filter((s) => orderOf(s.chapterId) >= 0);
+      if (activeNotesPage === 'book') {
+        notesSide = {
+          mode: 'book',
+          title: typeof t === 'function' ? t('Across the book') : 'Across the book',
+          chapterId: '',
+          outlineNote: '',
+          placeholders: [...inBookStickies]
+            .sort((a, b) => orderOf(a.chapterId) - orderOf(b.chapterId))
+            .map((s) => ({
+              id: String(s.id || ''),
+              chapterId: String(s.chapterId || ''),
+              chapterLabel: typeof stickyChapterLabel === 'function' ? stickyChapterLabel(s.chapterId) : '',
+              text: String(s.text || ''),
+              canOpenChapterNotes: typeof isStory === 'function' ? isStory(s.chapterId) : true
+            })),
+          darlings: []
+        };
+      } else {
+        const chDarlings = (typeof darlings !== 'undefined' && Array.isArray(darlings))
+          ? darlings.filter((d) => d && d.chapterId === activeNotesPage && d.text).map((d) => ({
+            id: String(d.id || ''),
+            text: String(d.text || '').slice(0, 500)
+          }))
+          : [];
+        notesSide = {
+          mode: 'chapter',
+          title: typeof t === 'function' ? t('From this chapter') : 'From this chapter',
+          chapterId: activeNotesPage,
+          outlineNote: String((book.chapterNotes && book.chapterNotes[activeNotesPage]) || ''),
+          placeholders: inBookStickies
+            .filter((s) => s.chapterId === activeNotesPage)
+            .map((s) => ({
+              id: String(s.id || ''),
+              chapterId: String(s.chapterId || ''),
+              chapterLabel: '',
+              text: String(s.text || ''),
+              canOpenChapterNotes: false
+            })),
+          darlings: chDarlings
+        };
+      }
+    }
+
+    const looseCards = tab === 'outline'
+      ? (book.looseCards || []).map((c) => {
+        const heldText = c.html ? htmlToPlain(c.html) : '';
+        const heldWords = c.html ? (c.words || countWordsSafe(heldText)) : 0;
+        return {
+          id: String(c.id || ''),
+          text: String(c.text || ''),
+          fallbackTitle: String(c.title || heldText.slice(0, 120)),
+          heldWords
+        };
+      })
+      : [];
+    const canAddLooseCard = !!((typeof featureOn === 'function' && featureOn('cards')) || script);
+
     return {
       inBook: true,
       bookId: String(book.id || ''),
@@ -363,6 +465,11 @@
       chapters,
       cardsTitle,
       cards,
+      notesPage: activeNotesPage,
+      notesPages,
+      notesSide,
+      looseCards,
+      canAddLooseCard,
       notesText: cachedNotesBookId === book.id ? cachedNotesText : '',
       stickies: stickyList,
       darlings: darlingItems,
@@ -563,6 +670,7 @@
       if (payload.kind === 'chapter' && payload.id) {
         book.chapterNotes = book.chapterNotes || {};
         book.chapterNotes[payload.id] = val;
+        if (typeof notesOutlineLine === 'function') notesOutlineLine();
       } else if (payload.kind === 'section' && payload.chId && payload.id) {
         const sec = ((book.sectionNotes && book.sectionNotes[payload.chId]) || []).find((x) => x.id === payload.id);
         if (sec) sec.text = val;
@@ -582,6 +690,43 @@
     if (action === 'resolveSticky') {
       if (typeof resolveSticky === 'function' && payload.id) resolveSticky(payload.id);
       scheduleSync();
+      return;
+    }
+    if (action === 'openNotesPage') {
+      if (typeof openNotesPage === 'function' && payload.page) openNotesPage(payload.page);
+      scheduleSync();
+      return;
+    }
+    if (action === 'copyToNotes') {
+      const txt = String(payload.text || '');
+      if (txt) {
+        if (typeof copyToNotes === 'function') copyToNotes(txt);
+        else appendBookNotes(txt);
+      }
+      scheduleSync();
+      return;
+    }
+    if (action === 'addLooseCard') {
+      if (typeof book !== 'undefined' && book) {
+        (book.looseCards = book.looseCards || []).push({ id: 'lc-' + Date.now().toString(36), text: '' });
+        if (typeof scheduleMetaSave === 'function') scheduleMetaSave();
+        if (typeof renderLooseCards === 'function') renderLooseCards();
+        pushSyncNow();
+      }
+      return;
+    }
+    if (action === 'saveLooseCard') {
+      if (typeof saveLooseCard === 'function' && payload.id) {
+        saveLooseCard(payload.id, String(payload.text || '').trim());
+        if (typeof renderLooseCards === 'function') renderLooseCards();
+      }
+      scheduleSync();
+      return;
+    }
+    if (action === 'removeLooseCard') {
+      if (typeof removeLooseCard === 'function' && payload.id) {
+        Promise.resolve(removeLooseCard(payload.id)).finally(() => scheduleSync());
+      }
       return;
     }
     if (action === 'reorderChapter') {
@@ -647,7 +792,7 @@
       injectXrMenuRow();
       scheduleSync();
     });
-    ['editor-view', 'nav-list', 'sticky-list', 'word-counter', 'goal-counter', 'tabs', 'searchbar', 'pocket-menu', 'pocket-find'].forEach((id) => {
+    ['editor-view', 'nav-pane', 'side-pane', 'word-counter', 'goal-counter', 'tabs', 'searchbar', 'pocket-menu', 'pocket-find', 'aux-editor'].forEach((id) => {
       const el = document.getElementById(id);
       if (el) obs.observe(el, { childList: true, subtree: true, attributes: true, characterData: true });
     });

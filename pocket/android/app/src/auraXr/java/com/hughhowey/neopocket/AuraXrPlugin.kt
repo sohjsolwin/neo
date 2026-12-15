@@ -39,6 +39,9 @@ class AuraXrPlugin : Plugin() {
         val tabsArr: JSArray? = call.getArray("tabs")
         val chaptersArr: JSArray? = call.getArray("chapters")
         val cardsArr: JSArray? = call.getArray("cards")
+        val notesPagesArr: JSArray? = call.getArray("notesPages")
+        val notesSideObj: JSObject? = call.getObject("notesSide")
+        val looseCardsArr: JSArray? = call.getArray("looseCards")
         val stickiesArr: JSArray? = call.getArray("stickies")
         val darlingsArr: JSArray? = call.getArray("darlings")
 
@@ -90,6 +93,78 @@ class AuraXrPlugin : Plugin() {
             }
         }
 
+        val notesPages = ArrayList<XrNotesPageItem>()
+        if (notesPagesArr != null) {
+            for (i in 0 until notesPagesArr.length()) {
+                val o: JSONObject = notesPagesArr.optJSONObject(i) ?: continue
+                notesPages.add(
+                    XrNotesPageItem(
+                        id = o.optString("id", ""),
+                        label = o.optString("label", ""),
+                        words = o.optInt("words", 0),
+                        preview = o.optString("preview", ""),
+                        current = o.optBoolean("current", false),
+                        isWritingChapter = o.optBoolean("isWritingChapter", false)
+                    )
+                )
+            }
+        }
+
+        val notesPlaceholders = ArrayList<XrNotesPlaceholderItem>()
+        val nsPhArr = notesSideObj?.optJSONArray("placeholders")
+        if (nsPhArr != null) {
+            for (i in 0 until nsPhArr.length()) {
+                val o = nsPhArr.optJSONObject(i) ?: continue
+                notesPlaceholders.add(
+                    XrNotesPlaceholderItem(
+                        id = o.optString("id", ""),
+                        chapterId = o.optString("chapterId", ""),
+                        chapterLabel = o.optString("chapterLabel", ""),
+                        text = o.optString("text", ""),
+                        canOpenChapterNotes = o.optBoolean("canOpenChapterNotes", false)
+                    )
+                )
+            }
+        }
+
+        val notesDarlings = ArrayList<XrNotesDarlingItem>()
+        val nsDarArr = notesSideObj?.optJSONArray("darlings")
+        if (nsDarArr != null) {
+            for (i in 0 until nsDarArr.length()) {
+                val o = nsDarArr.optJSONObject(i) ?: continue
+                notesDarlings.add(
+                    XrNotesDarlingItem(
+                        id = o.optString("id", ""),
+                        text = o.optString("text", "")
+                    )
+                )
+            }
+        }
+
+        val notesSide = XrNotesSideState(
+            mode = notesSideObj?.optString("mode", "book") ?: "book",
+            title = notesSideObj?.optString("title", "Across the book") ?: "Across the book",
+            chapterId = notesSideObj?.optString("chapterId", "") ?: "",
+            outlineNote = notesSideObj?.optString("outlineNote", "") ?: "",
+            placeholders = notesPlaceholders,
+            darlings = notesDarlings
+        )
+
+        val looseCards = ArrayList<XrLooseCardItem>()
+        if (looseCardsArr != null) {
+            for (i in 0 until looseCardsArr.length()) {
+                val o: JSONObject = looseCardsArr.optJSONObject(i) ?: continue
+                looseCards.add(
+                    XrLooseCardItem(
+                        id = o.optString("id", ""),
+                        text = o.optString("text", ""),
+                        fallbackTitle = o.optString("fallbackTitle", ""),
+                        heldWords = o.optInt("heldWords", 0)
+                    )
+                )
+            }
+        }
+
         val stickies = ArrayList<XrStickyItem>()
         if (stickiesArr != null) {
             for (i in 0 until stickiesArr.length()) {
@@ -134,6 +209,11 @@ class AuraXrPlugin : Plugin() {
             chapters = chapters,
             cardsTitle = call.getString("cardsTitle", "Cards") ?: "Cards",
             cards = cards,
+            notesPage = call.getString("notesPage", "book") ?: "book",
+            notesPages = notesPages,
+            notesSide = notesSide,
+            looseCards = looseCards,
+            canAddLooseCard = call.getBoolean("canAddLooseCard", false) == true,
             notesText = call.getString("notesText", "") ?: "",
             stickies = stickies,
             darlings = darlings,

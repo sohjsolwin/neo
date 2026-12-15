@@ -156,10 +156,15 @@ body.night.pocket-oled #side-pane { background: #000000; border-color: #1f1f1f; 
 body.night.pocket-oled #pocket-menu-sheet,
 body.night.pocket-oled #pocket-undo { background: #0a0a0a; border-color: #262626; }
 
+/* Keep dialogs clear of the bottom bar and corner insets */
+.modal-backdrop { padding: 16px 16px calc(62px + var(--kb)); }
+body.aura-xr-spatial .modal-backdrop { padding: 20px; }
+.modal { max-height: 100%; padding: 24px 28px; }
+
 /* Wide screens & pointer devices (tablets with mouse/trackpad, ChromeOS,
    Android XR floating windows): show counters, hover panes, pin buttons, and zoom. */
 @media (min-width: 720px) {
-  #bottombar { padding: 0 12px; gap: 6px; }
+  #bottombar { padding: 0 22px 0 18px; gap: 8px; }
   #tabs { gap: 4px; }
   .tab { padding: 10px 14px; font-size: 14px; }
   #counters { display: flex !important; margin-left: auto; gap: 12px; font-size: 12px; white-space: nowrap; }
@@ -180,7 +185,7 @@ body.night.pocket-oled #pocket-undo { background: #0a0a0a; border-color: #262626
 .aura-xr-enter { display: none; }
 body.aura-xr-ready:not(.aura-xr-spatial) .aura-xr-enter {
   display: inline-flex; align-items: center; justify-content: center;
-  height: 30px; padding: 0 8px; border-radius: 15px;
+  height: 30px; padding: 0 8px; margin-left: 6px; border-radius: 15px;
   border: 1px solid #303030; background: rgba(16, 16, 16, 0.72);
   color: #e4e0d5; font-size: 12px; line-height: 1; cursor: pointer;
   flex-shrink: 0; transition: border-color 140ms ease, background 140ms ease, color 140ms ease;

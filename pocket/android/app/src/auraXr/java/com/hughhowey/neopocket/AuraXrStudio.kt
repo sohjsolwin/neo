@@ -215,7 +215,7 @@ fun AuraXrStudio(webView: WebView) {
                     }
                 }
 
-                if (state.inBook && showChapters) {
+                if (state.inBook && showChapters && !quietOrbiter) {
                     SpatialPanel(
                         modifier = SubspaceModifier
                             .offset(x = (-664).dp)
@@ -233,7 +233,7 @@ fun AuraXrStudio(webView: WebView) {
                     }
                 }
 
-                if (state.inBook && showNotes) {
+                if (state.inBook && showNotes && !quietOrbiter) {
                     SpatialPanel(
                         modifier = SubspaceModifier
                             .offset(x = 684.dp)

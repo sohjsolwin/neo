@@ -78,30 +78,6 @@
   const EXPAND_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 4 13.5 10.5"/><path d="M14.5 4H20v5.5"/><path d="M4 20l6.5-6.5"/><path d="M9.5 20H4v-5.5"/></svg>';
   const COLLAPSE_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 4 13.5 10.5"/><path d="M19 10.5h-5.5V5"/><path d="M4 20l6.5-6.5"/><path d="M5 13.5h5.5V19"/></svg>';
 
-  function makeEnterButton() {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'aura-xr-enter';
-    btn.setAttribute('aria-label', 'Immersive');
-    btn.title = 'Immersive';
-    btn.innerHTML = EXPAND_SVG + '<span class="aura-xr-enter-lbl">Immersive</span>';
-    btn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (typeof xr.requestFullSpace === 'function') {
-        xr.requestFullSpace().catch(() => {});
-      }
-    });
-    return btn;
-  }
-
-  function injectEnterButtons() {
-    const shelfRight = document.querySelector('#shelf-header .shelf-header-right');
-    if (shelfRight && !shelfRight.querySelector('.aura-xr-enter')) {
-      shelfRight.appendChild(makeEnterButton());
-    }
-  }
-
   function injectXrMenuRow() {
     if (!enabled) return;
     const menuWrap = document.getElementById('pocket-menu');
@@ -654,7 +630,6 @@
     enabled = true;
     document.body.classList.add('aura-xr-ready');
     document.body.classList.toggle('aura-xr-spatial', !!res.spatial);
-    injectEnterButtons();
 
     // Default to pure-black transparent OST optics on Aura's first launch.
     try {

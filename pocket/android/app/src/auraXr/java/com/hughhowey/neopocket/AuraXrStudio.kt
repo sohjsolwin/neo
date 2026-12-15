@@ -1,13 +1,10 @@
 package com.hughhowey.neopocket
 
-import android.content.ClipDescription
 import android.webkit.WebView
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.hoverable
@@ -16,6 +13,7 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,15 +39,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draganddrop.DragAndDropEvent
-import androidx.compose.ui.draganddrop.DragAndDropTarget
-import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -58,23 +54,20 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.zIndex
 import androidx.xr.compose.platform.LocalSession
 import androidx.xr.compose.platform.LocalSpatialCapabilities
@@ -157,7 +150,6 @@ private fun studioPaletteFor(pageTheme: String, oledOn: Boolean): StudioPalette 
 @Composable
 fun AuraXrStudio(webView: WebView) {
     val state by AuraXrStore.state.collectAsState()
-    val isDraggingText by AuraXrStore.isDraggingText.collectAsState()
     val palette = remember(state.pageTheme, state.oledOn) {
         studioPaletteFor(state.pageTheme, state.oledOn)
     }
@@ -182,12 +174,6 @@ fun AuraXrStudio(webView: WebView) {
         AuraXrStore.send("setSpatialMode", JSONObject().put("spatial", spatialEnabled).toString())
     }
 
-    LaunchedEffect(state.inBook, state.activeTab) {
-        if (!state.inBook || state.activeTab != "manuscript") {
-            AuraXrStore.isDraggingText.value = false
-        }
-    }
-
     if (spatialEnabled) {
         Subspace {
             SpatialBox(alignment = SpatialAlignment.Center) {
@@ -206,24 +192,25 @@ fun AuraXrStudio(webView: WebView) {
                     ) {
                         WebPanelContent(webView = webView)
 
-                        Orbiter(
-                            position = OrbiterPosition.BottomCenter(
-                                OrbiterPosition.EdgeAlignment.Outside,
-                                DpVolumeOffset(y = (-24).dp, z = 12.dp)
-                            ),
-                            shape = SpatialRoundedCornerShape(CornerSize(26.dp))
-                        ) {
-                            StudioOrbiterBar(
-                                state = state,
-                                palette = palette,
-                                showChapters = showChapters,
-                                showNotes = showNotes,
-                                quiet = quietOrbiter,
-                                onToggleChapters = { showChapters = !showChapters },
-                                onToggleNotes = { showNotes = !showNotes },
-                                onToggleQuiet = { quietOrbiter = !quietOrbiter },
-                                onHomeSpace = { session?.scene?.requestHomeSpace() }
-                            )
+                        if (state.inBook) {
+                            Orbiter(
+                                position = OrbiterPosition.BottomCenter(
+                                    OrbiterPosition.EdgeAlignment.Outside,
+                                    DpVolumeOffset(y = (-24).dp, z = 12.dp)
+                                ),
+                                shape = SpatialRoundedCornerShape(CornerSize(12.dp))
+                            ) {
+                                StudioOrbiterBar(
+                                    state = state,
+                                    palette = palette,
+                                    showChapters = showChapters,
+                                    showNotes = showNotes,
+                                    quiet = quietOrbiter,
+                                    onToggleChapters = { showChapters = !showChapters },
+                                    onToggleNotes = { showNotes = !showNotes },
+                                    onToggleQuiet = { quietOrbiter = !quietOrbiter }
+                                )
+                            }
                         }
                     }
                 }
@@ -231,7 +218,7 @@ fun AuraXrStudio(webView: WebView) {
                 if (state.inBook && showChapters) {
                     SpatialPanel(
                         modifier = SubspaceModifier
-                            .offset(x = (-624).dp)
+                            .offset(x = (-664).dp)
                             .width(320.dp)
                             .height(680.dp)
                             .movable()
@@ -246,25 +233,10 @@ fun AuraXrStudio(webView: WebView) {
                     }
                 }
 
-                if (state.inBook && isDraggingText) {
+                if (state.inBook && showNotes) {
                     SpatialPanel(
                         modifier = SubspaceModifier
-                            .offset(x = 624.dp)
-                            .width(320.dp)
-                            .height(360.dp),
-                        shape = SpatialRoundedCornerShape(CornerSize(22.dp))
-                    ) {
-                        DropDockPanel(
-                            palette = palette,
-                            modifier = Modifier.onGloballyPositioned {
-                                AuraXrStore.onDropDockReady?.invoke()
-                            }
-                        )
-                    }
-                } else if (state.inBook && showNotes) {
-                    SpatialPanel(
-                        modifier = SubspaceModifier
-                            .offset(x = 644.dp)
+                            .offset(x = 684.dp)
                             .width(360.dp)
                             .height(680.dp)
                             .movable()
@@ -300,8 +272,7 @@ private fun StudioOrbiterBar(
     quiet: Boolean,
     onToggleChapters: () -> Unit,
     onToggleNotes: () -> Unit,
-    onToggleQuiet: () -> Unit,
-    onHomeSpace: () -> Unit
+    onToggleQuiet: () -> Unit
 ) {
     if (quiet) {
         Box(
@@ -333,20 +304,40 @@ private fun StudioOrbiterBar(
         }
     }
 
-    Row(
+    var hoveredLabel by remember { mutableStateOf<String?>(null) }
+    var hoveredCenterX by remember { mutableFloatStateOf(0f) }
+    var barWidthPx by remember { mutableFloatStateOf(0f) }
+
+    fun handleHover(label: String, isHovered: Boolean, centerX: Float) {
+        if (isHovered) {
+            hoveredLabel = label
+            hoveredCenterX = centerX
+        } else if (hoveredLabel == label) {
+            hoveredLabel = null
+        }
+    }
+
+    Column(
         modifier = Modifier
-            .clip(RoundedCornerShape(26.dp))
-            .background(palette.pillBg)
-            .border(1.dp, palette.hairline, RoundedCornerShape(26.dp))
-            .padding(horizontal = 14.dp, vertical = 7.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .width(IntrinsicSize.Max)
+            .padding(horizontal = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        if (state.inBook) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(26.dp))
+                .background(palette.pillBg)
+                .border(1.dp, palette.hairline, RoundedCornerShape(26.dp))
+                .onGloballyPositioned { barWidthPx = it.size.width.toFloat() }
+                .padding(horizontal = 14.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             OrbiterIconButton(
                 hoverLabel = if (state.isScript) "Scenes" else "Chapters",
                 palette = palette,
                 active = showChapters,
+                onHoverChange = ::handleHover,
                 onClick = onToggleChapters
             ) { tint ->
                 MenuLinesIcon(tint = tint)
@@ -390,6 +381,7 @@ private fun StudioOrbiterBar(
                     hoverLabel = "Find",
                     palette = palette,
                     active = state.searchOpen,
+                    onHoverChange = ::handleHover,
                     onClick = { AuraXrStore.send("toggleSearch") }
                 ) { tint ->
                     SearchIcon(tint = tint)
@@ -399,6 +391,7 @@ private fun StudioOrbiterBar(
                 hoverLabel = "Notes & Comments",
                 palette = palette,
                 active = showNotes,
+                onHoverChange = ::handleHover,
                 onClick = onToggleNotes
             ) { tint ->
                 PencilIcon(tint = tint)
@@ -407,6 +400,7 @@ private fun StudioOrbiterBar(
                 hoverLabel = "More",
                 palette = palette,
                 active = state.menuOpen,
+                onHoverChange = ::handleHover,
                 onClick = { AuraXrStore.send("openMore") }
             ) { tint ->
                 MoreDotsIcon(tint = tint)
@@ -414,40 +408,41 @@ private fun StudioOrbiterBar(
             OrbiterIconButton(
                 hoverLabel = "Focus",
                 palette = palette,
+                onHoverChange = ::handleHover,
                 onClick = onToggleQuiet
             ) { tint ->
                 QuietIcon(tint = tint)
             }
-        } else {
-            Text(
-                text = "NEO XR",
-                color = palette.accent,
-                fontSize = 12.sp,
-                letterSpacing = 2.sp,
-                modifier = Modifier.padding(horizontal = 8.dp)
-            )
-            Spacer(Modifier.width(4.dp))
-            OrbiterIconButton(
-                hoverLabel = "Pure Black",
-                palette = palette,
-                active = state.oledOn,
-                onClick = { AuraXrStore.send("toggleOled") }
-            ) { tint ->
-                OledIcon(tint = tint)
-            }
-            OrbiterIconButton(
-                hoverLabel = "Home",
-                palette = palette,
-                onClick = onHomeSpace
-            ) { tint ->
-                SpaceModeIcon(expand = false, tint = tint)
-            }
-            OrbiterIconButton(
-                hoverLabel = "Focus",
-                palette = palette,
-                onClick = onToggleQuiet
-            ) { tint ->
-                QuietIcon(tint = tint)
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(32.dp)
+                .padding(top = 6.dp)
+        ) {
+            val activeLabel = hoveredLabel
+            if (activeLabel != null) {
+                var tipWidthPx by remember { mutableIntStateOf(0) }
+                val maxOffset = (barWidthPx - tipWidthPx).coerceAtLeast(0f)
+                val offsetX = (hoveredCenterX - tipWidthPx / 2f).coerceIn(0f, maxOffset)
+
+                Box(
+                    modifier = Modifier
+                        .onSizeChanged { tipWidthPx = it.width }
+                        .graphicsLayer { translationX = offsetX }
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(palette.pillBg)
+                        .border(1.dp, palette.hairline, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = activeLabel,
+                        color = palette.ink,
+                        fontSize = 11.sp,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -685,99 +680,6 @@ private fun ChaptersSpatialPane(
 }
 
 @Composable
-private fun DropDockPanel(
-    palette: StudioPalette,
-    modifier: Modifier = Modifier
-) {
-    var notesHover by remember { mutableStateOf(false) }
-    var darlingsHover by remember { mutableStateOf(false) }
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(palette.bg)
-            .border(1.dp, palette.accent.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        DropZoneTile(
-            title = "Drop to Notes",
-            subtitle = "Copy passage into book notes",
-            hovered = notesHover,
-            palette = palette,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .then(
-                    textDropModifier(
-                        onHoverChange = { notesHover = it },
-                        onDropText = { text, _ ->
-                            AuraXrStore.send("appendNotes", JSONObject().put("text", text).toString())
-                        }
-                    )
-                )
-        )
-        DropZoneTile(
-            title = "Drop to Darlings",
-            subtitle = "Set aside without losing a word",
-            hovered = darlingsHover,
-            palette = palette,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .then(
-                    textDropModifier(
-                        onHoverChange = { darlingsHover = it },
-                        onDropText = { text, html ->
-                            AuraXrStore.send(
-                                "moveSelectionToDarlings",
-                                JSONObject().put("text", text).put("html", html).toString()
-                            )
-                        }
-                    )
-                )
-        )
-    }
-}
-
-@Composable
-private fun DropZoneTile(
-    title: String,
-    subtitle: String,
-    hovered: Boolean,
-    palette: StudioPalette,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (hovered) palette.accentTint else palette.card)
-            .border(
-                width = if (hovered) 2.dp else 1.dp,
-                color = if (hovered) palette.accent else palette.accent.copy(alpha = 0.45f),
-                shape = RoundedCornerShape(16.dp)
-            )
-            .animateContentSize()
-            .padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text(
-            text = title,
-            color = palette.accent,
-            fontSize = if (hovered) 15.sp else 14.sp,
-            fontWeight = FontWeight.Medium
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = subtitle,
-            color = palette.muted,
-            fontSize = 11.sp
-        )
-    }
-}
-
-@Composable
 private fun SideSpatialPane(
     state: AuraXrUiState,
     palette: StudioPalette,
@@ -992,43 +894,6 @@ private fun SideCardItem(
 }
 
 @Composable
-private fun textDropModifier(
-    onHoverChange: (Boolean) -> Unit,
-    onDropText: (text: String, html: String) -> Unit
-): Modifier {
-    val callback = remember(onHoverChange, onDropText) {
-        object : DragAndDropTarget {
-            override fun onEntered(event: DragAndDropEvent) = onHoverChange(true)
-            override fun onExited(event: DragAndDropEvent) = onHoverChange(false)
-            override fun onEnded(event: DragAndDropEvent) {
-                onHoverChange(false)
-                AuraXrStore.isDraggingText.value = false
-            }
-            override fun onDrop(event: DragAndDropEvent): Boolean {
-                onHoverChange(false)
-                AuraXrStore.isDraggingText.value = false
-                val clip = event.toAndroidDragEvent().clipData ?: return false
-                if (clip.itemCount <= 0) return false
-                val item = clip.getItemAt(0)
-                val text = item.text?.toString() ?: ""
-                val html = item.htmlText ?: ""
-                if (text.isBlank()) return false
-                onDropText(text, html)
-                return true
-            }
-        }
-    }
-    return Modifier.dragAndDropTarget(
-        shouldStartDragAndDrop = { event ->
-            val desc = event.toAndroidDragEvent().clipDescription
-            desc?.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) == true ||
-                desc?.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML) == true
-        },
-        target = callback
-    )
-}
-
-@Composable
 private fun PaneHeader(title: String, palette: StudioPalette, onClose: () -> Unit) {
     Row(
         modifier = Modifier
@@ -1133,21 +998,33 @@ private fun OrbiterIconButton(
     hoverLabel: String,
     palette: StudioPalette,
     active: Boolean = false,
+    onHoverChange: (label: String, hovered: Boolean, centerX: Float) -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     icon: @Composable (Color) -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val hovered by interactionSource.collectIsHoveredAsState()
+    var centerX by remember { mutableFloatStateOf(0f) }
     val tint = when {
         active -> palette.accent
         hovered -> palette.ink
         else -> palette.ink.copy(alpha = 0.78f)
     }
-    val density = LocalDensity.current
+
+    LaunchedEffect(hovered, centerX) {
+        onHoverChange(hoverLabel, hovered, centerX)
+    }
+
+    DisposableEffect(hoverLabel) {
+        onDispose { onHoverChange(hoverLabel, false, 0f) }
+    }
 
     Box(
         modifier = modifier
+            .onGloballyPositioned { coords ->
+                centerX = coords.positionInParent().x + coords.size.width / 2f
+            }
             .size(width = 34.dp, height = 30.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(
@@ -1167,28 +1044,6 @@ private fun OrbiterIconButton(
         contentAlignment = Alignment.Center
     ) {
         icon(tint)
-        if (hovered) {
-            Popup(
-                alignment = Alignment.TopCenter,
-                offset = IntOffset(0, -with(density) { 36.dp.roundToPx() }),
-                properties = PopupProperties(focusable = false, clippingEnabled = false)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(palette.pillBg)
-                        .border(1.dp, palette.hairline, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 9.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = hoverLabel,
-                        color = palette.ink,
-                        fontSize = 11.sp,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -1244,26 +1099,6 @@ private fun MoreDotsIcon(tint: Color) {
 }
 
 @Composable
-private fun OledIcon(tint: Color) {
-    Canvas(modifier = Modifier.size(15.dp)) {
-        val stroke = 1.6.dp.toPx()
-        val r = (size.minDimension - stroke) / 2f
-        drawCircle(
-            color = tint,
-            radius = r,
-            style = Stroke(width = stroke)
-        )
-        drawArc(
-            color = tint,
-            startAngle = -90f,
-            sweepAngle = 180f,
-            useCenter = true,
-            style = Fill
-        )
-    }
-}
-
-@Composable
 private fun QuietIcon(tint: Color) {
     Canvas(modifier = Modifier.size(15.dp)) {
         val stroke = 1.5.dp.toPx()
@@ -1298,44 +1133,5 @@ private fun SearchIcon(tint: Color) {
             strokeWidth = stroke,
             cap = StrokeCap.Round
         )
-    }
-}
-
-@Composable
-private fun SpaceModeIcon(expand: Boolean, tint: Color) {
-    Canvas(modifier = Modifier.size(15.dp)) {
-        val sx = size.width / 24f
-        val sy = size.height / 24f
-        val stroke = Stroke(
-            width = 1.8.dp.toPx(),
-            cap = StrokeCap.Round,
-            join = StrokeJoin.Round
-        )
-        fun pt(x: Float, y: Float) = Offset(x * sx, y * sy)
-
-        drawLine(tint, pt(20f, 4f), pt(13.5f, 10.5f), strokeWidth = stroke.width, cap = StrokeCap.Round)
-        drawLine(tint, pt(4f, 20f), pt(10.5f, 13.5f), strokeWidth = stroke.width, cap = StrokeCap.Round)
-
-        val head1 = Path()
-        val head2 = Path()
-        if (expand) {
-            head1.moveTo(14.5f * sx, 4f * sy)
-            head1.lineTo(20f * sx, 4f * sy)
-            head1.lineTo(20f * sx, 9.5f * sy)
-
-            head2.moveTo(9.5f * sx, 20f * sy)
-            head2.lineTo(4f * sx, 20f * sy)
-            head2.lineTo(4f * sx, 14.5f * sy)
-        } else {
-            head1.moveTo(19f * sx, 10.5f * sy)
-            head1.lineTo(13.5f * sx, 10.5f * sy)
-            head1.lineTo(13.5f * sx, 5f * sy)
-
-            head2.moveTo(5f * sx, 13.5f * sy)
-            head2.lineTo(10.5f * sx, 13.5f * sy)
-            head2.lineTo(10.5f * sx, 19f * sy)
-        }
-        drawPath(head1, tint, style = stroke)
-        drawPath(head2, tint, style = stroke)
     }
 }

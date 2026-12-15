@@ -101,6 +101,7 @@ data class AuraXrUiState(
     val stickies: List<XrStickyItem> = emptyList(),
     val darlings: List<XrDarlingItem> = emptyList(),
     val hasSelection: Boolean = false,
+    val draggingText: Boolean = false,
     val searchOpen: Boolean = false,
     val menuOpen: Boolean = false
 )

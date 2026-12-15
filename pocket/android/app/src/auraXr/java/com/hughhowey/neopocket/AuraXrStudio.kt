@@ -347,19 +347,20 @@ private fun StudioOrbiterBar(
                 palette = palette,
                 onClick = { AuraXrStore.send("backToShelf") }
             )
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(24.dp))
             barTabs.forEach { tab ->
                 OrbiterTabChip(
                     label = tab.label,
                     palette = palette,
                     active = state.activeTab == tab.id,
+                    dropTarget = state.draggingText && (tab.id == "notes" || tab.id == "darlings"),
                     onClick = {
                         AuraXrStore.send("switchTab", JSONObject().put("tab", tab.id).toString())
                     }
                 )
             }
             if (state.goalText.isNotEmpty() || state.wordCount.isNotEmpty()) {
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(26.dp))
             }
             if (state.goalText.isNotEmpty()) {
                 OrbiterCounter(
@@ -375,7 +376,7 @@ private fun StudioOrbiterBar(
                     onClick = { AuraXrStore.send("cycleWordCount") }
                 )
             }
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(8.dp))
             if (state.showFindButton) {
                 OrbiterIconButton(
                     hoverLabel = "Find",
@@ -1448,6 +1449,7 @@ private fun OrbiterTabChip(
     label: String,
     palette: StudioPalette,
     active: Boolean = false,
+    dropTarget: Boolean = false,
     onClick: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -1458,9 +1460,16 @@ private fun OrbiterTabChip(
             .clip(RoundedCornerShape(8.dp))
             .background(
                 when {
-                    active -> palette.ink.copy(alpha = 0.11f)
-                    hovered -> palette.ink.copy(alpha = 0.06f)
+                    active -> palette.ink.copy(alpha = 0.09f)
+                    hovered -> palette.ink.copy(alpha = 0.08f)
                     else -> Color.Transparent
+                }
+            )
+            .then(
+                if (dropTarget) {
+                    Modifier.border(1.dp, palette.accent.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+                } else {
+                    Modifier
                 }
             )
             .hoverable(interactionSource)
@@ -1474,8 +1483,8 @@ private fun OrbiterTabChip(
         Text(
             text = label,
             color = when {
-                active -> palette.ink
-                hovered -> palette.ink.copy(alpha = 0.92f)
+                active || dropTarget -> palette.accent
+                hovered -> palette.ink
                 else -> palette.muted
             },
             fontSize = 13.sp,

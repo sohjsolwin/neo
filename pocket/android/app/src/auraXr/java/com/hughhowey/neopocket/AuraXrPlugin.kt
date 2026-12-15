@@ -218,6 +218,7 @@ class AuraXrPlugin : Plugin() {
             stickies = stickies,
             darlings = darlings,
             hasSelection = call.getBoolean("hasSelection", false) == true,
+            draggingText = call.getBoolean("draggingText", false) == true,
             searchOpen = call.getBoolean("searchOpen", false) == true,
             menuOpen = call.getBoolean("menuOpen", false) == true
         )

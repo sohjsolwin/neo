@@ -64,7 +64,6 @@ data class AuraXrUiState(
 
 object AuraXrStore {
     val state = MutableStateFlow(AuraXrUiState())
-    val isDraggingText = MutableStateFlow(false)
 
     @Volatile
     var isSpatialMode: Boolean = false
@@ -74,9 +73,6 @@ object AuraXrStore {
 
     @Volatile
     var onRequestHomeSpace: (() -> Unit)? = null
-
-    @Volatile
-    var onDropDockReady: (() -> Unit)? = null
 
     @Volatile
     var dispatchCommand: ((action: String, payloadJson: String) -> Unit)? = null

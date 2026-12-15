@@ -536,28 +536,7 @@
       return;
     }
     if (action === 'appendNotes') {
-      if (typeof book === 'undefined' || !book) return;
-      const snippet = String(payload.text || '').trim();
-      if (!snippet) return;
-      const auxEd = document.getElementById('aux-editor');
-      const liveNotes = (auxEd && auxEd.dataset.book === book.id && auxEd.dataset.kind === 'notes')
-        ? htmlToPlain(auxEd.innerHTML)
-        : (cachedNotesBookId === book.id ? cachedNotesText : '');
-      const nextText = liveNotes ? (liveNotes + '\n\n' + snippet) : snippet;
-      const html = plainToHtml(nextText);
-      cachedNotesBookId = book.id;
-      cachedNotesText = nextText;
-      const key = book.id + '/notes';
-      if (typeof auxPending !== 'undefined' && typeof flushAux === 'function') {
-        auxPending[key] = { bookId: book.id, kind: 'notes', html, inFlight: false };
-        flushAux();
-      } else if (window.neo && window.neo.writeAux) {
-        window.neo.writeAux(book.id, 'notes', html).catch(() => {});
-      }
-      if (auxEd && auxEd.dataset.book === book.id && auxEd.dataset.kind === 'notes') {
-        auxEd.innerHTML = html;
-      }
-      scheduleSync();
+      appendBookNotes(payload.text);
       return;
     }
     if (action === 'focusCard') {
@@ -625,6 +604,32 @@
     }
   };
 
+  function appendBookNotes(rawText) {
+    if (typeof book === 'undefined' || !book) return false;
+    const snippet = String(rawText || '').trim();
+    if (!snippet) return false;
+    const auxEd = document.getElementById('aux-editor');
+    const liveNotes = (auxEd && auxEd.dataset.book === book.id && auxEd.dataset.kind === 'notes')
+      ? htmlToPlain(auxEd.innerHTML)
+      : (cachedNotesBookId === book.id ? cachedNotesText : '');
+    const nextText = liveNotes ? (liveNotes + '\n\n' + snippet) : snippet;
+    const html = plainToHtml(nextText);
+    cachedNotesBookId = book.id;
+    cachedNotesText = nextText;
+    const key = book.id + '/notes';
+    if (typeof auxPending !== 'undefined' && typeof flushAux === 'function') {
+      auxPending[key] = { bookId: book.id, kind: 'notes', html, inFlight: false };
+      flushAux();
+    } else if (window.neo && window.neo.writeAux) {
+      window.neo.writeAux(book.id, 'notes', html).catch(() => {});
+    }
+    if (auxEd && auxEd.dataset.book === book.id && auxEd.dataset.kind === 'notes') {
+      auxEd.innerHTML = html;
+    }
+    scheduleSync();
+    return true;
+  }
+
   xr.isXr().then((res) => {
     if (!res || !res.supported) return;
     enabled = true;
@@ -651,54 +656,176 @@
       if (!selObj || !selObj.range) return false;
       const rects = [...selObj.range.getClientRects()].filter((rc) => rc.width > 0 && rc.height > 0);
       return rects.some((rc) => {
-        const inset = (rects.length === 1 && rc.width > 24) ? 4 : 0;
+        const inset = (rects.length === 1 && rc.width > 24) ? 5 : 0;
         return x >= rc.left + inset && x <= rc.right - inset && y >= rc.top && y <= rc.bottom;
       });
     }
 
-    let pointerState = null;
+    function rectHit(el, x, y, padX, padTop, padBottom) {
+      if (!el) return false;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return false;
+      return x >= r.left - padX && x <= r.right + padX && y >= r.top - padTop && y <= r.bottom + padBottom;
+    }
+
+    let drag = null;
     let suppressNextClick = false;
 
+    function createDropOverlay(selText) {
+      const chip = document.createElement('div');
+      chip.className = 'aura-drag-chip';
+      chip.textContent = selText.trim().replace(/\s+/g, ' ');
+
+      const dock = document.createElement('div');
+      dock.className = 'aura-drop-dock';
+      const notesTile = document.createElement('div');
+      notesTile.className = 'aura-drop-tile';
+      notesTile.dataset.drop = 'notes';
+      notesTile.innerHTML = '<div class="aura-drop-title">Drop to Notes</div><div class="aura-drop-sub">Copy passage into book notes</div>';
+
+      const darlingsTile = document.createElement('div');
+      darlingsTile.className = 'aura-drop-tile';
+      darlingsTile.dataset.drop = 'darlings';
+      darlingsTile.innerHTML = '<div class="aura-drop-title">Drop to Darlings</div><div class="aura-drop-sub">Set aside without losing a word</div>';
+
+      dock.append(notesTile, darlingsTile);
+      document.body.append(dock, chip);
+      document.body.classList.add('aura-dragging-text');
+      return { chip, dock, notesTile, darlingsTile };
+    }
+
+    function updateDragTarget(x, y) {
+      if (!drag || !drag.ui) return;
+      drag.ui.chip.style.left = x + 'px';
+      drag.ui.chip.style.top = y + 'px';
+
+      const spatial = document.body.classList.contains('aura-xr-spatial');
+      const notesTab = !spatial ? document.querySelector('#bottombar .tab[data-tab="notes"]') : null;
+      const darlingsTab = !spatial ? document.querySelector('#bottombar .tab.darlings') : null;
+
+      let target = null;
+      if (rectHit(drag.ui.notesTile, x, y, 28, 28, 28) || rectHit(notesTab, x, y, 12, 30, 8)) {
+        target = 'notes';
+      } else if (rectHit(drag.ui.darlingsTile, x, y, 28, 28, 28) || rectHit(darlingsTab, x, y, 12, 30, 8)) {
+        target = 'darlings';
+      }
+
+      drag.hoverTarget = target;
+      drag.ui.notesTile.classList.toggle('hover', target === 'notes');
+      drag.ui.darlingsTile.classList.toggle('hover', target === 'darlings');
+      if (notesTab) notesTab.classList.toggle('aura-drop-hover', target === 'notes');
+      if (darlingsTab) darlingsTab.classList.toggle('aura-drop-hover', target === 'darlings');
+    }
+
+    function clearDragUi() {
+      document.body.classList.remove('aura-dragging-text');
+      if (drag && drag.ui) {
+        drag.ui.chip.remove();
+        drag.ui.dock.remove();
+      }
+      document.querySelectorAll('#bottombar .tab.aura-drop-hover').forEach((el) => el.classList.remove('aura-drop-hover'));
+    }
+
+    document.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      if (typeof currentTab !== 'undefined' && currentTab !== 'manuscript') return;
+      const tTouch = e.touches[0];
+      const body = tTouch.target && tTouch.target.closest ? tTouch.target.closest('.chapter-body') : null;
+      if (!body) return;
+      const curSel = currentLiveManuscriptSelection();
+      if (curSel && pointInSelection(tTouch.clientX, tTouch.clientY, curSel)) {
+        e.preventDefault();
+      }
+    }, { capture: true, passive: false });
+
     document.addEventListener('pointerdown', (e) => {
-      pointerState = null;
-      if (!document.body.classList.contains('aura-xr-spatial') || e.button !== 0) return;
+      drag = null;
+      if (e.button !== 0) return;
+      if (typeof currentTab !== 'undefined' && currentTab !== 'manuscript') return;
       const body = e.target && e.target.closest ? e.target.closest('.chapter-body') : null;
       if (!body) return;
 
       const curSel = currentLiveManuscriptSelection();
       if (curSel && pointInSelection(e.clientX, e.clientY, curSel)) {
-        pointerState = {
+        e.preventDefault();
+        drag = {
           pointerId: e.pointerId,
           startX: e.clientX,
           startY: e.clientY,
-          sel: curSel
+          active: false,
+          sel: curSel,
+          hoverTarget: null,
+          ui: null
         };
+        try { document.documentElement.setPointerCapture(e.pointerId); } catch { /* ignore */ }
       }
     }, true);
 
     document.addEventListener('pointermove', (e) => {
-      if (!pointerState || e.pointerId !== pointerState.pointerId) return;
-      const dx = e.clientX - pointerState.startX;
-      const dy = e.clientY - pointerState.startY;
-      if (Math.hypot(dx, dy) > 12) {
-        e.preventDefault();
-        const sel = pointerState.sel;
-        lastSel = sel;
-        pointerState = null;
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      const dx = e.clientX - drag.startX;
+      const dy = e.clientY - drag.startY;
+      if (!drag.active) {
+        if (Math.hypot(dx, dy) <= 10) return;
+        drag.active = true;
+        lastSel = drag.sel;
         suppressNextClick = true;
-        if (typeof xr.startTextDrag === 'function') {
-          xr.startTextDrag({ text: sel.text, html: sel.html }).catch(() => {});
-        }
+        drag.ui = createDropOverlay(drag.sel.text);
       }
+      e.preventDefault();
+      updateDragTarget(e.clientX, e.clientY);
     }, { capture: true, passive: false });
 
     function finishPointer(e) {
-      if (!pointerState || (e && e.pointerId !== undefined && e.pointerId !== pointerState.pointerId)) return;
-      pointerState = null;
+      if (!drag || (e && e.pointerId !== undefined && e.pointerId !== drag.pointerId)) return;
+      const cur = drag;
+      drag = null;
+      try { document.documentElement.releasePointerCapture(cur.pointerId); } catch { /* ignore */ }
+      document.body.classList.remove('aura-dragging-text');
+      if (cur.ui) {
+        cur.ui.chip.remove();
+        cur.ui.dock.remove();
+      }
+      document.querySelectorAll('#bottombar .tab.aura-drop-hover').forEach((el) => el.classList.remove('aura-drop-hover'));
+
+      if (!cur.active) {
+        if (e && e.type === 'pointerup' && document.caretRangeFromPoint) {
+          const caret = document.caretRangeFromPoint(e.clientX, e.clientY);
+          const sel = window.getSelection();
+          if (caret && sel) {
+            caret.collapse(true);
+            sel.removeAllRanges();
+            sel.addRange(caret);
+          }
+        }
+        return;
+      }
+
+      suppressNextClick = true;
+      setTimeout(() => { suppressNextClick = false; }, 120);
+      if (!e || e.type !== 'pointerup' || !cur.hoverTarget) return;
+
+      if (cur.hoverTarget === 'darlings') {
+        lastSel = cur.sel;
+        restoreLastSelectionIfNeeded();
+        if (typeof moveSelectionToDarlings === 'function' && cur.sel.text.trim()) {
+          Promise.resolve(moveSelectionToDarlings(cur.sel.html, cur.sel.text)).finally(() => {
+            lastSel = null;
+            scheduleSync();
+          });
+        }
+      } else if (cur.hoverTarget === 'notes') {
+        if (appendBookNotes(cur.sel.text) && typeof toast === 'function') {
+          toast(typeof t === 'function' ? t('Copied to Notes') : 'Copied to Notes');
+        }
+      }
     }
 
     document.addEventListener('pointerup', finishPointer, true);
-    document.addEventListener('pointercancel', finishPointer, true);
+    document.addEventListener('pointercancel', (e) => {
+      clearDragUi();
+      finishPointer(e);
+    }, true);
 
     document.addEventListener('selectionchange', () => {
       const ae = document.activeElement;
@@ -711,20 +838,6 @@
         }
       }
     });
-    document.addEventListener('dragstart', (e) => {
-      const inChapter = !!(e.target && e.target.closest && e.target.closest('.chapter-body'));
-      if (inChapter && captureManuscriptSelection()) {
-        if (document.body.classList.contains('aura-xr-spatial') && typeof xr.setDraggingText === 'function') {
-          xr.setDraggingText({ dragging: true }).catch(() => {});
-        }
-        scheduleSync();
-      }
-    }, true);
-    document.addEventListener('dragend', () => {
-      if (typeof xr.setDraggingText === 'function') {
-        xr.setDraggingText({ dragging: false }).catch(() => {});
-      }
-    }, true);
     document.addEventListener('input', () => {
       lastSel = null;
       scheduleSync();

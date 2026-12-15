@@ -18,6 +18,21 @@ data class XrStickyItem(
     val text: String
 )
 
+data class XrTabItem(
+    val id: String,
+    val label: String
+)
+
+data class XrCardItem(
+    val kind: String,
+    val id: String,
+    val chId: String,
+    val label: String,
+    val text: String,
+    val placeholder: String,
+    val current: Boolean
+)
+
 data class XrDarlingItem(
     val id: String,
     val text: String,
@@ -33,8 +48,12 @@ data class AuraXrUiState(
     val wordCount: String = "",
     val goalText: String = "",
     val oledOn: Boolean = true,
+    val showFindButton: Boolean = false,
     val pageTheme: String = "night",
+    val tabs: List<XrTabItem> = emptyList(),
     val chapters: List<XrChapterItem> = emptyList(),
+    val cardsTitle: String = "Cards",
+    val cards: List<XrCardItem> = emptyList(),
     val notesText: String = "",
     val stickies: List<XrStickyItem> = emptyList(),
     val darlings: List<XrDarlingItem> = emptyList(),
@@ -55,6 +74,9 @@ object AuraXrStore {
 
     @Volatile
     var onRequestHomeSpace: (() -> Unit)? = null
+
+    @Volatile
+    var onDropDockReady: (() -> Unit)? = null
 
     @Volatile
     var dispatchCommand: ((action: String, payloadJson: String) -> Unit)? = null

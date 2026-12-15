@@ -118,9 +118,24 @@ class AuraXrPlugin : Plugin() {
 
     @PluginMethod
     fun syncState(call: PluginCall) {
+        val tabsArr: JSArray? = call.getArray("tabs")
         val chaptersArr: JSArray? = call.getArray("chapters")
+        val cardsArr: JSArray? = call.getArray("cards")
         val stickiesArr: JSArray? = call.getArray("stickies")
         val darlingsArr: JSArray? = call.getArray("darlings")
+
+        val tabs = ArrayList<XrTabItem>()
+        if (tabsArr != null) {
+            for (i in 0 until tabsArr.length()) {
+                val o: JSONObject = tabsArr.optJSONObject(i) ?: continue
+                tabs.add(
+                    XrTabItem(
+                        id = o.optString("id", ""),
+                        label = o.optString("label", "")
+                    )
+                )
+            }
+        }
 
         val chapters = ArrayList<XrChapterItem>()
         if (chaptersArr != null) {
@@ -134,6 +149,24 @@ class AuraXrPlugin : Plugin() {
                         words = o.optInt("words", 0),
                         current = o.optBoolean("current", false),
                         hasPlaceholder = o.optBoolean("hasPlaceholder", false)
+                    )
+                )
+            }
+        }
+
+        val cards = ArrayList<XrCardItem>()
+        if (cardsArr != null) {
+            for (i in 0 until cardsArr.length()) {
+                val o: JSONObject = cardsArr.optJSONObject(i) ?: continue
+                cards.add(
+                    XrCardItem(
+                        kind = o.optString("kind", ""),
+                        id = o.optString("id", ""),
+                        chId = o.optString("chId", ""),
+                        label = o.optString("label", ""),
+                        text = o.optString("text", ""),
+                        placeholder = o.optString("placeholder", ""),
+                        current = o.optBoolean("current", false)
                     )
                 )
             }
@@ -177,8 +210,12 @@ class AuraXrPlugin : Plugin() {
             wordCount = call.getString("wordCount", "") ?: "",
             goalText = call.getString("goalText", "") ?: "",
             oledOn = call.getBoolean("oledOn", true) == true,
+            showFindButton = call.getBoolean("showFindButton", false) == true,
             pageTheme = call.getString("pageTheme", "night") ?: "night",
+            tabs = tabs,
             chapters = chapters,
+            cardsTitle = call.getString("cardsTitle", "Cards") ?: "Cards",
+            cards = cards,
             notesText = call.getString("notesText", "") ?: "",
             stickies = stickies,
             darlings = darlings,

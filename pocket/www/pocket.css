@@ -15,10 +15,18 @@
 
 /* touch has no hover: the panes open on an edge swipe (see index.html) or the ☰ button */
 #nav-hotzone, #side-hotzone { display: none; }
-#pocket-chapters, #pocket-notes, #pocket-more {
+#pocket-chapters, #pocket-find, #pocket-notes, #pocket-more {
   background: none; border: none; color: #b9b4a8; font-size: 20px;
   padding: 0 10px; min-width: 44px; flex-shrink: 0;
 }
+#pocket-find {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 40px; padding: 0 8px;
+}
+#pocket-find[hidden] { display: none !important; }
+#pocket-find:not([hidden]) { margin-left: auto; }
+#pocket-find:not([hidden]) + #pocket-notes { margin-left: 0; }
+#pocket-find.active { color: #c9a86a; }
 #pocket-notes { margin-left: auto; font-size: 18px; }
 
 /* the ⋯ sheet */
@@ -42,6 +50,7 @@
   padding: 7px 12px; font-size: 14px; min-height: 36px;
 }
 .pm-seg button.on { background: #3a3427; border-color: #7a6a3a; color: #e9d9a8; }
+.aura-xr-space-row button { display: inline-flex; align-items: center; gap: 6px; }
 .pm-actions { justify-content: flex-end; gap: 8px; padding-top: 14px; }
 #nav-pane.open { transform: translateX(0); }
 
@@ -96,8 +105,9 @@ body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none
 .book { contain: layout paint; box-shadow: 2px 3px 6px rgba(0,0,0,0.4); }
 .book:hover, .new-book:hover { transform: none; }
 
-/* Light: the ☰, ✎ and ⋯ buttons and the ⋯ sheet in the light room */
-body.light #pocket-chapters, body.light #pocket-notes, body.light #pocket-more { color: #6a665e; }
+/* Light: the ☰, 🔍, ✎ and ⋯ buttons and the ⋯ sheet in the light room */
+body.light #pocket-chapters, body.light #pocket-find, body.light #pocket-notes, body.light #pocket-more { color: #6a665e; }
+body.light #pocket-find.active { color: #9c7a3c; }
 body.light #pocket-menu { background: rgba(60, 55, 45, 0.28); }
 body.light #pocket-menu-sheet { background: #fbfaf8; border-color: #dcd7ce; color: #2b2926; }
 body.light .pm-row { border-bottom-color: #ebe7e0; }
@@ -168,6 +178,7 @@ body.aura-xr-spatial .modal-backdrop { padding: 20px; }
   #tabs { gap: 4px; }
   .tab { padding: 10px 14px; font-size: 14px; }
   #counters { display: flex !important; margin-left: auto; gap: 12px; font-size: 12px; white-space: nowrap; }
+  #pocket-find:not([hidden]) { margin-left: 0; }
   #pocket-notes { margin-left: 0; }
 }
 @media (min-width: 900px) and (hover: hover) and (pointer: fine) {

@@ -66,6 +66,7 @@
   }
 
   const EXPAND_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 4 13.5 10.5"/><path d="M14.5 4H20v5.5"/><path d="M4 20l6.5-6.5"/><path d="M9.5 20H4v-5.5"/></svg>';
+  const COLLAPSE_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 4 13.5 10.5"/><path d="M19 10.5h-5.5V5"/><path d="M4 20l6.5-6.5"/><path d="M5 13.5h5.5V19"/></svg>';
 
   function makeEnterButton() {
     const btn = document.createElement('button');
@@ -88,10 +89,6 @@
     const shelfRight = document.querySelector('#shelf-header .shelf-header-right');
     if (shelfRight && !shelfRight.querySelector('.aura-xr-enter')) {
       shelfRight.appendChild(makeEnterButton());
-    }
-    const bar = document.getElementById('bottombar');
-    if (bar && !bar.querySelector('.aura-xr-enter')) {
-      bar.appendChild(makeEnterButton());
     }
   }
 
@@ -117,14 +114,14 @@
     const seg = document.createElement('span');
     seg.className = 'pm-seg';
     [
-      ['home', 'Home', !inSpatial],
-      ['immersive', 'Immersive', inSpatial]
-    ].forEach(([id, title, on]) => {
+      ['home', 'Home', !inSpatial, COLLAPSE_SVG],
+      ['immersive', 'Immersive', inSpatial, EXPAND_SVG]
+    ].forEach(([id, title, on, icon]) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.dataset.xrSpace = id;
       btn.className = on ? 'on' : '';
-      btn.textContent = title;
+      btn.innerHTML = icon + '<span>' + escHtml(title) + '</span>';
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -206,6 +203,7 @@
     const editor = document.getElementById('editor-view');
     const hasBook = typeof book !== 'undefined' && !!book && !!editor && !editor.hidden;
     const oledOn = !!(window.pocketOledOn && window.pocketOledOn()) && document.body.classList.contains('night');
+    const showFindButton = !!(window.pocketFindBtnOn && window.pocketFindBtnOn());
     const pageTheme = (typeof library !== 'undefined' && library && library.pageTheme)
       || (document.body.classList.contains('light') ? 'light' : (document.body.classList.contains('night') ? 'night' : 'paper'));
 
@@ -221,8 +219,12 @@
         wordCount: '',
         goalText: '',
         oledOn,
+        showFindButton,
         pageTheme,
+        tabs: [],
         chapters: [],
+        cardsTitle: 'Cards',
+        cards: [],
         notesText: '',
         stickies: [],
         darlings: [],
@@ -297,6 +299,68 @@
     const goalEl = document.getElementById('goal-counter');
     const searchEl = document.getElementById('searchbar');
     const menuEl = document.getElementById('pocket-menu');
+    const tabs = [...document.querySelectorAll('#tabs .tab')]
+      .filter((el) => !el.hidden)
+      .map((el) => ({ id: String(el.dataset.tab || ''), label: String(el.textContent || '').trim() }))
+      .filter((item) => item.id);
+
+    const cardsTitle = script
+      ? (typeof t === 'function' ? t('Scene cards') : 'Scene cards')
+      : (typeof t === 'function' ? t('Cards') : 'Cards');
+    const cards = [];
+    if (tab === 'manuscript' && typeof featureOn === 'function' && featureOn('cards')) {
+      const sel = window.getSelection();
+      let anchor = sel && sel.rangeCount ? sel.anchorNode : null;
+      if (anchor && anchor.nodeType === 3) anchor = anchor.parentElement;
+      const para = anchor && anchor.closest ? anchor.closest('.chapter-body > p') : null;
+      const body = para ? para.parentElement : null;
+      const activeCh = body && body.closest('.chapter') ? body.closest('.chapter').dataset.id : curCh;
+
+      if (activeCh && script) {
+        let heading = para;
+        while (heading && !heading.classList.contains('sp-heading')) heading = heading.previousElementSibling;
+        if (heading) {
+          const sid = String(heading.dataset.sceneId || '');
+          cards.push({
+            kind: 'scene',
+            id: sid,
+            chId: activeCh,
+            label: heading.textContent.trim() || (typeof t === 'function' ? t('Scene') : 'Scene'),
+            text: String((book.sceneNotes && book.sceneNotes[sid]) || ''),
+            placeholder: typeof t === 'function' ? t('What happens in this scene?') : 'What happens in this scene?',
+            current: false
+          });
+        }
+      } else if (activeCh && Array.isArray(book.chapterOrder) && book.chapterOrder.includes(activeCh)
+        && (typeof isStory !== 'function' || isStory(activeCh))) {
+        const activeSecId = body && typeof sectionOf === 'function' ? sectionOf(body, para) : null;
+        const chLabel = ((book.chapterTitles || {})[activeCh] || (typeof chapterName === 'function' ? chapterName(activeCh) : activeCh)).trim();
+        cards.push({
+          kind: 'chapter',
+          id: activeCh,
+          chId: activeCh,
+          label: chLabel,
+          text: String((book.chapterNotes && book.chapterNotes[activeCh]) || ''),
+          placeholder: typeof t === 'function' ? t('What happens in this chapter?') : 'What happens in this chapter?',
+          current: false
+        });
+        const secs = (book.sectionNotes && book.sectionNotes[activeCh]) || [];
+        secs.forEach((s, i) => {
+          const secLabel = typeof t === 'function' && typeof secLetter === 'function'
+            ? t('Section {letter}', { letter: secLetter(i) })
+            : ('Section ' + String.fromCharCode(65 + i));
+          cards.push({
+            kind: 'section',
+            id: String(s.id || ''),
+            chId: activeCh,
+            label: secLabel,
+            text: String(s.text || ''),
+            placeholder: typeof t === 'function' ? t('What happens in this section?') : 'What happens in this section?',
+            current: s.id === activeSecId
+          });
+        });
+      }
+    }
 
     return {
       inBook: true,
@@ -307,8 +371,12 @@
       wordCount: wordEl ? String(wordEl.textContent || '').trim() : '',
       goalText: goalEl ? String(goalEl.textContent || '').trim() : '',
       oledOn,
+      showFindButton,
       pageTheme,
+      tabs,
       chapters,
+      cardsTitle,
+      cards,
       notesText: cachedNotesBookId === book.id ? cachedNotesText : '',
       stickies: stickyList,
       darlings: darlingItems,
@@ -506,6 +574,51 @@
       scheduleSync();
       return;
     }
+    if (action === 'focusCard') {
+      if (typeof switchTab === 'function' && typeof currentTab !== 'undefined' && currentTab !== 'manuscript') {
+        switchTab('manuscript');
+      }
+      if (payload.kind === 'chapter' && typeof goToChapterTop === 'function' && payload.id) {
+        goToChapterTop(payload.id);
+      } else if (payload.kind === 'section' && typeof goToSegment === 'function' && typeof chapterSegments === 'function' && payload.chId) {
+        const seg = chapterSegments(payload.chId).find((s) => s.id === payload.id);
+        if (seg) goToSegment(payload.chId, seg);
+      } else if (payload.kind === 'scene' && typeof goToSceneHeading === 'function') {
+        const h = payload.id
+          ? document.querySelector(`.chapter-body p.sp-heading[data-scene-id="${CSS.escape(String(payload.id))}"]`)
+          : document.querySelector('.chapter-body p.sp-heading');
+        if (h) goToSceneHeading(h);
+      }
+      scheduleSync();
+      return;
+    }
+    if (action === 'saveCardNote') {
+      if (typeof book === 'undefined' || !book) return;
+      const val = String(payload.text || '').trim();
+      if (payload.kind === 'chapter' && payload.id) {
+        book.chapterNotes = book.chapterNotes || {};
+        book.chapterNotes[payload.id] = val;
+      } else if (payload.kind === 'section' && payload.chId && payload.id) {
+        const sec = ((book.sectionNotes && book.sectionNotes[payload.chId]) || []).find((x) => x.id === payload.id);
+        if (sec) sec.text = val;
+        if (typeof syncGhosts === 'function') syncGhosts(payload.chId);
+      } else if (payload.kind === 'scene' && payload.id) {
+        book.sceneNotes = book.sceneNotes || {};
+        if (val) book.sceneNotes[payload.id] = val;
+        else delete book.sceneNotes[payload.id];
+        if (typeof spSchedule === 'function') spSchedule();
+      }
+      if (typeof scheduleMetaSave === 'function') scheduleMetaSave();
+      if (typeof renderNav === 'function') renderNav();
+      if (typeof sideCardsUpdate === 'function') sideCardsUpdate(true);
+      scheduleSync();
+      return;
+    }
+    if (action === 'resolveSticky') {
+      if (typeof resolveSticky === 'function' && payload.id) resolveSticky(payload.id);
+      scheduleSync();
+      return;
+    }
     if (action === 'reorderChapter') {
       if (typeof book === 'undefined' || !book || !Array.isArray(book.chapterOrder)) return;
       if (typeof isScript === 'function' && isScript()) return;
@@ -544,7 +657,7 @@
       injectXrMenuRow();
       scheduleSync();
     });
-    ['editor-view', 'nav-list', 'sticky-list', 'word-counter', 'goal-counter', 'tabs', 'searchbar', 'pocket-menu'].forEach((id) => {
+    ['editor-view', 'nav-list', 'sticky-list', 'word-counter', 'goal-counter', 'tabs', 'searchbar', 'pocket-menu', 'pocket-find'].forEach((id) => {
       const el = document.getElementById(id);
       if (el) obs.observe(el, { childList: true, subtree: true, attributes: true, characterData: true });
     });

@@ -60,6 +60,10 @@ async function openBook(bookId) {
   restoreNavScroll(); // the Chapters pane where it was left in this book (#587)
   wordsFromDisk(); // what the book holds is not today's writing (#345)
   renderStickies();
+  notesPeeks = {};
+  notesPeeksBook = '';
+  if (typeof renderSideNotesPreview === 'function') renderSideNotesPreview();
+  loadNotesPeeks();
   migrateDarlingAnchors(); // sweep legacy invisible markers out of the prose
   reconcileMarks();        // re-adopt any note marks orphaned by cut/paste
   updateCounters();

@@ -511,7 +511,11 @@ function loadNotesPeeks() {
       const text = p === notesPage && open !== null ? open : texts[i];
       if (p === 'book') notesPeeksBook = text; else notesPeeks[p] = text;
     });
-    if (currentTab === 'notes') renderNotesNav();
+    if (currentTab === 'notes') {
+      renderNotesNav();
+      renderNotesSide();
+    }
+    renderSideNotesPreview();
   });
 }
 
@@ -601,6 +605,85 @@ function openNotesPage(page) {
   if (currentTab === 'notes') tabPlaces.notes = { scroll: $('#paper-scroll').scrollTop, page: notesPage };
   notesPage = page;
   if (currentTab === 'notes') switchTab('notes');
+}
+
+function jumpToNotesPage(page) {
+  if (!book) return;
+  const target = notesPageOk(page) ? page : 'book';
+  if (currentTab !== 'notes') switchTab('notes');
+  openNotesPage(target);
+}
+
+let sideNotesPreviewKey = '';
+function sideNotesPreviewBox() {
+  let box = $('#side-notes-preview');
+  if (box) return box;
+  box = document.createElement('div');
+  box.id = 'side-notes-preview';
+  const cardsEl = $('#side-cards');
+  if (cardsEl) cardsEl.after(box);
+  else $('#side-head').before(box);
+  return box;
+}
+
+function renderSideNotesPreview() {
+  const box = sideNotesPreviewBox();
+  if (!book || currentTab !== 'manuscript') {
+    if (sideNotesPreviewKey) {
+      box.innerHTML = '';
+      sideNotesPreviewKey = '';
+    }
+    return;
+  }
+  const items = [];
+  const chText = currentChapterId && book.chapterOrder.includes(currentChapterId) && isStory(currentChapterId)
+    ? (notesPeeks[currentChapterId] || '').trim()
+    : '';
+  if (chText) items.push({ page: currentChapterId, label: notesLabel(currentChapterId), text: chText });
+  const bookText = (notesPeeksBook || '').trim();
+  if (bookText) items.push({ page: 'book', label: t('The Book'), text: bookText });
+  const key = items.map((it) => it.page + ':' + it.label + ':' + it.text.slice(0, 140)).join('|');
+  if (key === sideNotesPreviewKey) return;
+  sideNotesPreviewKey = key;
+  box.innerHTML = '';
+  if (!items.length) return;
+  const heading = document.createElement('div');
+  heading.className = 'side-cards-title';
+  heading.textContent = t('Book & Chapter Notes');
+  box.appendChild(heading);
+  for (const item of items) {
+    const card = document.createElement('div');
+    card.className = 'side-card side-note-peek';
+    card.tabIndex = 0;
+    card.setAttribute('role', 'button');
+    const head = document.createElement('div');
+    head.className = 'side-card-head side-note-peek-head';
+    const title = document.createElement('span');
+    title.textContent = item.label;
+    const arrow = document.createElement('span');
+    arrow.className = 'side-note-peek-go';
+    arrow.textContent = '↗';
+    head.append(title, arrow);
+    const body = document.createElement('div');
+    body.className = 'side-note-peek-body';
+    body.textContent = item.text.replace(/\n+/g, ' ');
+    const open = () => {
+      jumpToNotesPage(item.page);
+      const pane = $('#side-pane');
+      if (IS_POCKET && pane && pane.dataset.pinned !== '1') {
+        pane.classList.remove('open');
+        pane.dataset.clickedOpen = '0';
+      }
+    };
+    card.addEventListener('click', open);
+    card.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      open();
+    });
+    card.append(head, body);
+    box.appendChild(card);
+  }
 }
 
 // the page's heading: the book's page as it always was; a chapter's names
@@ -726,6 +809,28 @@ function renderNotesSide() {
       if (isStory(s.chapterId)) acts.unshift([t('Chapter notes'), () => openNotesPage(s.chapterId)]);
       card('unresolved', s.text || t('(no words yet)'), acts, stickyChapterLabel(s.chapterId));
     }
+    const chNotes = book.chapterOrder.filter((chId) => isStory(chId) && (notesPeeks[chId] || '').trim());
+    if (chNotes.length) {
+      label(t('Chapter notes'), chNotes.length);
+      for (const chId of chNotes) {
+        const c = document.createElement('div');
+        c.className = 'sticky ns-card ns-chnote';
+        const m = document.createElement('div');
+        m.className = 's-ch';
+        m.textContent = notesLabel(chId);
+        const body = document.createElement('div');
+        body.className = 'ns-peek';
+        body.textContent = (notesPeeks[chId] || '').trim();
+        const acts = document.createElement('div');
+        acts.className = 's-actions';
+        const b = document.createElement('button');
+        b.textContent = t('Open') + ' ↗';
+        b.addEventListener('click', (e) => { e.stopPropagation(); openNotesPage(chId); });
+        acts.appendChild(b);
+        c.append(m, body, acts);
+        list.appendChild(c);
+      }
+    }
     return;
   }
 
@@ -786,6 +891,7 @@ function notesTyped() {
     const text = htmlText(ed.innerHTML);
     if (notesPage === 'book') notesPeeksBook = text; else notesPeeks[notesPage] = text;
     if (!document.activeElement || !document.activeElement.closest('#notes-nav')) renderNotesNav();
+    renderSideNotesPreview();
   }, 400);
 }
 
@@ -802,7 +908,10 @@ async function foldNotesPage(fromId, intoId) {
     const key = bookId + '/' + notesKind(intoId);
     auxPending[key] = { bookId, kind: notesKind(intoId), html, inFlight: false };
     flushAux();
-    if (book && book.id === bookId) notesPeeks[intoId] = htmlText(html);
+    if (book && book.id === bookId) {
+      notesPeeks[intoId] = htmlText(html);
+      renderSideNotesPreview();
+    }
   } catch (err) {
     window.neo.logError('notes fold: ' + (err && err.message || err));
   }

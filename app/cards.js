@@ -2362,6 +2362,7 @@ function sidePaneForTab(name) {
   $('#editor-view').classList.toggle('darlings-tab', dar);
   if (dar) { snapList(); $('#side-pane').classList.add('open'); }
   else if (was && $('#side-pane').dataset.pinned !== '1') $('#side-pane').classList.remove('open');
+  if (typeof renderSideNotesPreview === 'function') renderSideNotesPreview();
 }
 
 // ---- the note walks ahead ----
@@ -2419,7 +2420,7 @@ function sideCardsBox() {
   if (box) return box;
   box = document.createElement('div');
   box.id = 'side-cards';
-  $('#side-head').before(box);
+  ($('#side-notes-preview') || $('#side-head')).before(box);
   return box;
 }
 // the section (by its note's id) holding p, ghost or written
@@ -2446,6 +2447,7 @@ function queueSideCards() {
   requestAnimationFrame(() => { sideCardsQueued = false; sideCardsUpdate(); });
 }
 function sideCardsUpdate(force) {
+  if (typeof renderSideNotesPreview === 'function') renderSideNotesPreview();
   const box = sideCardsBox();
   // (the cards beside the page are behind Show More Features)
   if (!book || currentTab !== 'manuscript' || !featureOn('cards')) { if (sideCardsKey) { box.innerHTML = ''; sideCardsKey = ''; } return; }

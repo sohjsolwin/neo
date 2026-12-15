@@ -163,6 +163,9 @@ body.night.pocket-oled .sheet,
 body.night.pocket-oled #aux-paper { background: #000000; box-shadow: none; border-color: #1c1c1c; }
 body.night.pocket-oled #nav-pane,
 body.night.pocket-oled #side-pane { background: #000000; border-color: #1f1f1f; }
+body.night.pocket-oled .side-card,
+body.night.pocket-oled .sticky { background: #0a0a0a; border-color: #242424; }
+body.night.pocket-oled .sticky-add-btn { border-color: #262626; }
 body.night.pocket-oled #pocket-menu-sheet,
 body.night.pocket-oled #pocket-undo { background: #0a0a0a; border-color: #262626; }
 

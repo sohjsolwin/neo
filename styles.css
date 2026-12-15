@@ -1488,6 +1488,14 @@ body.focus-mode .walk-note { opacity: 0.6; }
 /* keeps the two actions from reading as one phrase */
 .sticky .s-actions .s-sep { color: #555; margin: 0 2px; }
 .stickies-empty { text-align: center; color: #555; font-size: 12px; padding: 30px 14px; line-height: 1.6; }
+.sticky-add-btn {
+  display: block; width: calc(100% - 24px); margin: 4px 12px 14px;
+  padding: 9px 12px; background: none; border: 1px solid #3a3934; border-radius: 8px;
+  color: var(--accent); font-size: 12px; cursor: pointer; text-align: center;
+}
+.sticky-add-btn:hover, .sticky-add-btn:focus-visible { border-color: var(--accent); outline: none; }
+body.light .sticky-add-btn { border-color: #dcd7ce; color: #8c6b2e; }
+body.light .sticky-add-btn:hover, body.light .sticky-add-btn:focus-visible { border-color: #9c7a3c; }
 
 /* --- Bottom bar --- */
 #bottombar {
@@ -2330,9 +2338,20 @@ body.light .snap-ch:hover { color: #1c1a17; }
 body.night .snap-body p.snap-gone { background: rgba(224, 112, 95, 0.3); box-shadow: -6px 0 0 rgba(224, 112, 95, 0.3), 6px 0 0 rgba(224, 112, 95, 0.3); text-decoration-color: #e0705f; }
 body.night ::highlight(neo-snap-gone) { background-color: rgba(224, 112, 95, 0.4); text-decoration-color: #e0705f; }
 /* the Outline's cards for where the caret is, atop the right-hand pane (#340) */
-#side-cards { display: flex; flex-direction: column; gap: 10px; padding: 0 12px; }
-#side-cards:not(:empty) { margin-bottom: 22px; }
-#editor-view.outline-tab #side-cards, #editor-view.darlings-tab #side-cards { display: none; }
+#side-cards, #side-notes-preview { display: flex; flex-direction: column; gap: 10px; padding: 0 12px; }
+#side-cards:not(:empty), #side-notes-preview:not(:empty) { margin-bottom: 22px; }
+#editor-view.outline-tab #side-cards, #editor-view.darlings-tab #side-cards,
+#editor-view.outline-tab #side-notes-preview, #editor-view.darlings-tab #side-notes-preview { display: none; }
+.side-note-peek { cursor: pointer; }
+.side-note-peek:hover, .side-note-peek:focus-visible { border-color: var(--accent); outline: none; }
+.side-note-peek-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.side-note-peek-go { color: var(--accent); font-size: 11px; flex-shrink: 0; }
+.side-note-peek-body {
+  font-size: 12px; line-height: 1.45; color: #bbb;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+}
+body.light .side-note-peek-body { color: #4e4a42; }
+body.light .side-note-peek-go { color: #8c6b2e; }
 .side-card { background: #2a2a26; border: 1px solid #3a3934; border-radius: 6px; padding: 10px 12px; }
 .side-card.current { box-shadow: 0 0 0 2px var(--red); border-color: transparent; }
 .side-cards-title { font-size: 12px; text-transform: uppercase; letter-spacing: 2px; color: var(--muted); padding: 0 4px; }
@@ -2358,7 +2377,7 @@ body.light .side-card textarea::placeholder { color: #a39d90; }
 #editor-view.notes-tab .nav-title-chapters, #editor-view.notes-tab #nav-list, #editor-view.notes-tab #nav-add { display: none; }
 #editor-view.notes-tab .nav-title-notes { display: inline; }
 #editor-view.notes-tab #notes-nav { display: block; }
-#editor-view.notes-tab .side-title-notes, #editor-view.notes-tab #sticky-list, #editor-view.notes-tab #side-cards { display: none; }
+#editor-view.notes-tab .side-title-notes, #editor-view.notes-tab #sticky-list, #editor-view.notes-tab #side-cards, #editor-view.notes-tab #side-notes-preview { display: none; }
 #editor-view.notes-tab .side-title-chnotes { display: inline; }
 #editor-view.notes-tab #notes-side { display: block; }
 .notes-item .n-row { cursor: pointer; }
@@ -2382,7 +2401,7 @@ body.light .side-card textarea::placeholder { color: #a39d90; }
 .ns-empty { padding: 0 18px 6px; font-size: 12px; color: #555; font-style: italic; }
 .ns-card { cursor: default; }
 .ns-card.ns-darling { font-family: var(--body-font); font-size: 14px; border-left-color: #6a6a6a; }
-.ns-card .ns-text { white-space: pre-wrap; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
+.ns-card .ns-text, .ns-card .ns-peek { white-space: pre-wrap; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
 .ns-card .s-actions { margin-top: 4px; }
 .ns-outline { outline: none; min-height: 18px; cursor: text; }
 .ns-outline:empty::before { content: attr(data-ph); color: #666; font-style: italic; }

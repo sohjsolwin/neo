@@ -302,6 +302,45 @@ function returnToMark(sid) {
   highlightNav();
 }
 
+function insertPlaceholderFromPane() {
+  if (!book) return;
+  if (currentTab !== 'manuscript') switchTab('manuscript');
+  const sel = window.getSelection();
+  let el = sel && sel.rangeCount ? sel.anchorNode : null;
+  if (el && el.nodeType === Node.TEXT_NODE) el = el.parentElement;
+  let bodyEl = el && el.closest ? el.closest('.chapter-body') : null;
+  if (!bodyEl) {
+    const chId = (currentChapterId && document.querySelector(`.chapter[data-id="${currentChapterId}"] .chapter-body`))
+      ? currentChapterId
+      : (book.chapterOrder.find((c) => isStory(c)) || book.chapterOrder[0]);
+    bodyEl = chId ? document.querySelector(`.chapter[data-id="${chId}"] .chapter-body`) : null;
+    if (!bodyEl) { insertPlaceholder(); return; }
+    bodyEl.focus({ preventScroll: true });
+    const paras = bodyEl.querySelectorAll('p');
+    const target = paras.length ? paras[paras.length - 1] : bodyEl;
+    const range = document.createRange();
+    range.selectNodeContents(target);
+    range.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+  insertPlaceholder();
+}
+
+function placeholderAddButton() {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'sticky-add-btn';
+  btn.textContent = '+ ' + t('Placeholder');
+  btn.addEventListener('pointerdown', (e) => e.preventDefault());
+  btn.addEventListener('mousedown', (e) => e.preventDefault());
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    insertPlaceholderFromPane();
+  });
+  return btn;
+}
+
 function renderStickies() {
   // the Notes tab's right-hand pane lists them too (not while it's being typed in)
   if (currentTab === 'notes' && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#notes-side'))) renderNotesSide();
@@ -310,6 +349,7 @@ function renderStickies() {
   const open = stickies.filter((s) => !s.resolved);
   if (open.length === 0) {
     wrap.innerHTML = `<div class="stickies-empty">${t('No notes yet.')}<br><br>${t('Hit {key} while writing to drop a placeholder — a “come back to this” mark that never breaks your flow.', { key: KPH })}</div>`;
+    if (IS_POCKET && book) wrap.appendChild(placeholderAddButton());
     return;
   }
   for (const s of open) {
@@ -340,6 +380,7 @@ function renderStickies() {
     el.querySelector('.s-done').onclick = () => resolveSticky(s.id);
     wrap.appendChild(el);
   }
+  if (IS_POCKET && book) wrap.appendChild(placeholderAddButton());
 }
 
 // A note is saved a moment after the last keystroke. The save belongs to the

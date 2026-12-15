@@ -549,6 +549,179 @@
       if (el) obs.observe(el, { childList: true, subtree: true, attributes: true, characterData: true });
     });
     obs.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    const WORD_CHAR = /[^\s.,;:!?()[\]"'“”‘’—–-]/;
+    function expandWordAtCaret(caretRange, snapWord) {
+      if (!caretRange || caretRange.startContainer.nodeType !== 3) return caretRange;
+      const node = caretRange.startContainer;
+      const text = node.textContent || '';
+      let s = caretRange.startOffset;
+      let e = caretRange.startOffset;
+      if (snapWord) {
+        if (s > 0 && (s >= text.length || !WORD_CHAR.test(text[s])) && WORD_CHAR.test(text[s - 1])) s--;
+        e = s;
+        while (s > 0 && WORD_CHAR.test(text[s - 1])) s--;
+        while (e < text.length && WORD_CHAR.test(text[e])) e++;
+      }
+      const out = document.createRange();
+      out.setStart(node, s);
+      out.setEnd(node, e);
+      return out;
+    }
+
+    function caretInChapter(x, y, body) {
+      if (!document.caretRangeFromPoint) return null;
+      const r = document.caretRangeFromPoint(x, y);
+      if (!r || !body.contains(r.startContainer)) return null;
+      return r;
+    }
+
+    function pointInSelection(x, y, selObj) {
+      if (!selObj || !selObj.range) return false;
+      const rects = [...selObj.range.getClientRects()];
+      const pad = 8;
+      return rects.some((rc) => rc.width > 0 && x >= rc.left - pad && x <= rc.right + pad && y >= rc.top - pad && y <= rc.bottom + pad);
+    }
+
+    function applyCombinedRange(a, b) {
+      const sel = window.getSelection();
+      if (!sel || !a || !b) return;
+      const forward = a.compareBoundaryPoints(Range.START_TO_START, b) <= 0;
+      const first = forward ? a : b;
+      const last = forward ? b : a;
+      const merged = document.createRange();
+      merged.setStart(first.startContainer, first.startOffset);
+      merged.setEnd(last.endContainer, last.endOffset);
+      sel.removeAllRanges();
+      sel.addRange(merged);
+      captureManuscriptSelection();
+    }
+
+    let lpTimer = null;
+    let pointerState = null;
+    let suppressNextClick = false;
+
+    function clearPointerTimers() {
+      if (lpTimer) {
+        clearTimeout(lpTimer);
+        lpTimer = null;
+      }
+    }
+
+    document.addEventListener('contextmenu', (e) => {
+      if (!document.body.classList.contains('aura-xr-spatial')) return;
+      if (e.target && e.target.closest && e.target.closest('.chapter-body')) {
+        e.preventDefault();
+      }
+    }, true);
+
+    document.addEventListener('pointerdown', (e) => {
+      clearPointerTimers();
+      pointerState = null;
+      if (!document.body.classList.contains('aura-xr-spatial') || e.button !== 0) return;
+      const body = e.target && e.target.closest ? e.target.closest('.chapter-body') : null;
+      if (!body) return;
+
+      const curSel = currentLiveManuscriptSelection() || (lastSel && Date.now() - lastSel.at < 8000 && body.contains(lastSel.range.startContainer) ? lastSel : null);
+      if (curSel && pointInSelection(e.clientX, e.clientY, curSel)) {
+        pointerState = {
+          mode: 'pendingDrag',
+          pointerId: e.pointerId,
+          startX: e.clientX,
+          startY: e.clientY,
+          body,
+          sel: curSel
+        };
+        return;
+      }
+
+      if (e.pointerType === 'mouse') return;
+
+      const caret = caretInChapter(e.clientX, e.clientY, body);
+      if (!caret) return;
+      const ps = {
+        mode: 'pendingSelect',
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        startedAt: Date.now(),
+        body,
+        anchor: caret,
+        snapWord: false
+      };
+      pointerState = ps;
+      lpTimer = setTimeout(() => {
+        if (pointerState !== ps || ps.mode !== 'pendingSelect') return;
+        ps.mode = 'selecting';
+        ps.snapWord = true;
+        ps.anchor = expandWordAtCaret(ps.anchor, true);
+        suppressNextClick = true;
+        applyCombinedRange(ps.anchor, ps.anchor);
+        pushSyncNow();
+      }, 280);
+    }, true);
+
+    document.addEventListener('pointermove', (e) => {
+      if (!pointerState || e.pointerId !== pointerState.pointerId) return;
+      const dx = e.clientX - pointerState.startX;
+      const dy = e.clientY - pointerState.startY;
+      const dist = Math.hypot(dx, dy);
+
+      if (pointerState.mode === 'pendingDrag') {
+        if (dist > 7) {
+          e.preventDefault();
+          const sel = pointerState.sel;
+          lastSel = sel;
+          pointerState = null;
+          suppressNextClick = true;
+          if (typeof xr.startTextDrag === 'function') {
+            xr.startTextDrag({ text: sel.text, html: sel.html }).catch(() => {});
+          }
+        }
+        return;
+      }
+
+      if (pointerState.mode === 'pendingSelect') {
+        if (dist > 10) {
+          clearPointerTimers();
+          if (Math.abs(dx) > Math.abs(dy) * 1.35 && Date.now() - pointerState.startedAt < 280) {
+            pointerState.mode = 'selecting';
+            pointerState.snapWord = true;
+            pointerState.anchor = expandWordAtCaret(pointerState.anchor, true);
+            suppressNextClick = true;
+          } else {
+            pointerState = null;
+            return;
+          }
+        } else {
+          return;
+        }
+      }
+
+      if (pointerState.mode === 'selecting') {
+        e.preventDefault();
+        const cur = caretInChapter(e.clientX, e.clientY, pointerState.body);
+        if (cur) {
+          const targetRange = expandWordAtCaret(cur, pointerState.snapWord);
+          applyCombinedRange(pointerState.anchor, targetRange);
+          scheduleSync();
+        }
+      }
+    }, { capture: true, passive: false });
+
+    function finishPointer(e) {
+      clearPointerTimers();
+      if (!pointerState || (e && e.pointerId !== undefined && e.pointerId !== pointerState.pointerId)) return;
+      if (pointerState.mode === 'selecting') {
+        suppressNextClick = true;
+        captureManuscriptSelection();
+        pushSyncNow();
+      }
+      pointerState = null;
+    }
+
+    document.addEventListener('pointerup', finishPointer, true);
+    document.addEventListener('pointercancel', finishPointer, true);
+
     document.addEventListener('selectionchange', () => {
       const ae = document.activeElement;
       if (captureManuscriptSelection()) {
@@ -560,14 +733,31 @@
         }
       }
     });
-    document.addEventListener('dragstart', () => {
-      if (captureManuscriptSelection()) scheduleSync();
+    document.addEventListener('dragstart', (e) => {
+      const inChapter = !!(e.target && e.target.closest && e.target.closest('.chapter-body'));
+      if (inChapter && captureManuscriptSelection()) {
+        if (document.body.classList.contains('aura-xr-spatial') && typeof xr.setDraggingText === 'function') {
+          xr.setDraggingText({ dragging: true }).catch(() => {});
+        }
+        scheduleSync();
+      }
+    }, true);
+    document.addEventListener('dragend', () => {
+      if (typeof xr.setDraggingText === 'function') {
+        xr.setDraggingText({ dragging: false }).catch(() => {});
+      }
     }, true);
     document.addEventListener('input', () => {
       lastSel = null;
       scheduleSync();
     }, true);
     document.addEventListener('click', (e) => {
+      if (suppressNextClick) {
+        suppressNextClick = false;
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       const ed = e.target && e.target.closest ? e.target.closest('.chapter-body') : null;
       if (ed && !captureManuscriptSelection()) lastSel = null;
       scheduleSync();

@@ -153,6 +153,7 @@ private fun studioPaletteFor(pageTheme: String, oledOn: Boolean): StudioPalette 
 @Composable
 fun AuraXrStudio(webView: WebView) {
     val state by AuraXrStore.state.collectAsState()
+    val isDraggingText by AuraXrStore.isDraggingText.collectAsState()
     val palette = remember(state.pageTheme, state.oledOn) {
         studioPaletteFor(state.pageTheme, state.oledOn)
     }
@@ -249,9 +250,23 @@ fun AuraXrStudio(webView: WebView) {
                         NotesSpatialPane(
                             state = state,
                             palette = palette,
+                            isDraggingText = isDraggingText,
                             activeTab = rightTab,
                             onSelectTab = { rightTab = it },
                             onClose = { showNotes = false }
+                        )
+                    }
+                } else if (state.inBook && isDraggingText) {
+                    SpatialPanel(
+                        modifier = SubspaceModifier
+                            .width(300.dp)
+                            .height(340.dp),
+                        shape = SpatialRoundedCornerShape(CornerSize(22.dp))
+                    ) {
+                        DropDockPanel(
+                            palette = palette,
+                            onDroppedToNotes = { rightTab = 0; showNotes = true },
+                            onDroppedToDarlings = { rightTab = 2; showNotes = true }
                         )
                     }
                 }
@@ -639,27 +654,179 @@ private fun ChaptersSpatialPane(
 }
 
 @Composable
+private fun DropDockPanel(
+    palette: StudioPalette,
+    onDroppedToNotes: () -> Unit,
+    onDroppedToDarlings: () -> Unit
+) {
+    var notesHover by remember { mutableStateOf(false) }
+    var darlingsHover by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.bg)
+            .border(1.dp, palette.accent.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        DropZoneTile(
+            title = "Drop to Notes",
+            subtitle = "Copy passage into book notes",
+            hovered = notesHover,
+            palette = palette,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .then(
+                    textDropModifier(
+                        onHoverChange = { notesHover = it },
+                        onDropText = { text, _ ->
+                            AuraXrStore.send("appendNotes", JSONObject().put("text", text).toString())
+                            onDroppedToNotes()
+                        }
+                    )
+                )
+        )
+        DropZoneTile(
+            title = "Drop to Darlings",
+            subtitle = "Set aside without losing a word",
+            hovered = darlingsHover,
+            palette = palette,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .then(
+                    textDropModifier(
+                        onHoverChange = { darlingsHover = it },
+                        onDropText = { text, html ->
+                            AuraXrStore.send(
+                                "moveSelectionToDarlings",
+                                JSONObject().put("text", text).put("html", html).toString()
+                            )
+                            onDroppedToDarlings()
+                        }
+                    )
+                )
+        )
+    }
+}
+
+@Composable
+private fun DropZoneTile(
+    title: String,
+    subtitle: String,
+    hovered: Boolean,
+    palette: StudioPalette,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (hovered) palette.accentTint else palette.card)
+            .border(
+                width = if (hovered) 2.dp else 1.dp,
+                color = if (hovered) palette.accent else palette.accent.copy(alpha = 0.45f),
+                shape = RoundedCornerShape(16.dp)
+            )
+            .animateContentSize()
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(
+            text = title,
+            color = palette.accent,
+            fontSize = if (hovered) 15.sp else 14.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = subtitle,
+            color = palette.muted,
+            fontSize = 11.sp
+        )
+    }
+}
+
+@Composable
 private fun NotesSpatialPane(
     state: AuraXrUiState,
     palette: StudioPalette,
+    isDraggingText: Boolean,
     activeTab: Int,
     onSelectTab: (Int) -> Unit,
     onClose: () -> Unit
 ) {
     var notesTabDragOver by remember { mutableStateOf(false) }
     var darlingsTabDragOver by remember { mutableStateOf(false) }
+    var notesQuickDragOver by remember { mutableStateOf(false) }
+    var darlingsQuickDragOver by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(palette.bg)
-            .border(1.dp, palette.hairline, RoundedCornerShape(22.dp))
+            .border(
+                width = if (isDraggingText) 1.5.dp else 1.dp,
+                color = if (isDraggingText) palette.accent.copy(alpha = 0.55f) else palette.hairline,
+                shape = RoundedCornerShape(22.dp)
+            )
     ) {
         PaneHeader(
             title = state.bookTitle.ifEmpty { "NOTES" }.uppercase(),
             palette = palette,
             onClose = onClose
         )
+        if (isDraggingText) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .animateContentSize(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                DropZoneTile(
+                    title = "Drop to Notes",
+                    subtitle = "Append",
+                    hovered = notesQuickDragOver,
+                    palette = palette,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(if (notesQuickDragOver) 86.dp else 72.dp)
+                        .then(
+                            textDropModifier(
+                                onHoverChange = { notesQuickDragOver = it },
+                                onDropText = { text, _ ->
+                                    onSelectTab(0)
+                                    AuraXrStore.send("appendNotes", JSONObject().put("text", text).toString())
+                                }
+                            )
+                        )
+                )
+                DropZoneTile(
+                    title = "Drop to Darlings",
+                    subtitle = "Set aside",
+                    hovered = darlingsQuickDragOver,
+                    palette = palette,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(if (darlingsQuickDragOver) 86.dp else 72.dp)
+                        .then(
+                            textDropModifier(
+                                onHoverChange = { darlingsQuickDragOver = it },
+                                onDropText = { text, html ->
+                                    onSelectTab(2)
+                                    AuraXrStore.send(
+                                        "moveSelectionToDarlings",
+                                        JSONObject().put("text", text).put("html", html).toString()
+                                    )
+                                }
+                            )
+                        )
+                )
+            }
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -670,6 +837,7 @@ private fun NotesSpatialPane(
                 label = "Notes",
                 palette = palette,
                 active = activeTab == 0 || notesTabDragOver,
+                emphasized = isDraggingText,
                 onClick = { onSelectTab(0) },
                 modifier = textDropModifier(
                     onHoverChange = { notesTabDragOver = it },
@@ -692,6 +860,7 @@ private fun NotesSpatialPane(
                 label = "Darlings (${state.darlings.size})",
                 palette = palette,
                 active = activeTab == 2 || darlingsTabDragOver,
+                emphasized = isDraggingText,
                 onClick = { onSelectTab(2) },
                 modifier = textDropModifier(
                     onHoverChange = { darlingsTabDragOver = it },
@@ -1008,9 +1177,13 @@ private fun textDropModifier(
         object : DragAndDropTarget {
             override fun onEntered(event: DragAndDropEvent) = onHoverChange(true)
             override fun onExited(event: DragAndDropEvent) = onHoverChange(false)
-            override fun onEnded(event: DragAndDropEvent) = onHoverChange(false)
+            override fun onEnded(event: DragAndDropEvent) {
+                onHoverChange(false)
+                AuraXrStore.isDraggingText.value = false
+            }
             override fun onDrop(event: DragAndDropEvent): Boolean {
                 onHoverChange(false)
+                AuraXrStore.isDraggingText.value = false
                 val clip = event.toAndroidDragEvent().clipData ?: return false
                 if (clip.itemCount <= 0) return false
                 val item = clip.getItemAt(0)
@@ -1305,6 +1478,7 @@ private fun PillChip(
     label: String,
     palette: StudioPalette,
     active: Boolean = false,
+    emphasized: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1314,7 +1488,11 @@ private fun PillChip(
             .background(if (active) palette.accentTint else Color.Transparent)
             .border(
                 width = 1.dp,
-                color = if (active) palette.accent else palette.hairline,
+                color = when {
+                    active -> palette.accent
+                    emphasized -> palette.accent.copy(alpha = 0.5f)
+                    else -> palette.hairline
+                },
                 shape = RoundedCornerShape(18.dp)
             )
             .clickable(onClick = onClick)

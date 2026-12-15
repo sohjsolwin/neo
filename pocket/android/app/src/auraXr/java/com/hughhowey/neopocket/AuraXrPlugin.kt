@@ -1,5 +1,13 @@
 package com.hughhowey.neopocket
 
+import android.content.ClipData
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.DragEvent
+import android.view.View
+import android.widget.TextView
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -32,6 +40,80 @@ class AuraXrPlugin : Plugin() {
             AuraXrStore.onRequestHomeSpace?.invoke()
         }
         call.resolve(JSObject())
+    }
+
+    @PluginMethod
+    fun setDraggingText(call: PluginCall) {
+        AuraXrStore.isDraggingText.value = call.getBoolean("dragging", false) == true
+        call.resolve(JSObject())
+    }
+
+    @PluginMethod
+    fun startTextDrag(call: PluginCall) {
+        val text = call.getString("text", "") ?: ""
+        val html = call.getString("html", "") ?: ""
+        if (text.isBlank()) {
+            call.resolve(JSObject().put("started", false))
+            return
+        }
+        activity?.runOnUiThread {
+            val web = bridge?.webView
+            if (web == null) {
+                AuraXrStore.isDraggingText.value = false
+                call.resolve(JSObject().put("started", false))
+                return@runOnUiThread
+            }
+            val act = activity
+            val density = act.resources.displayMetrics.density
+            val preview = TextView(act).apply {
+                this.text = text.trim().replace(Regex("\\s+"), " ")
+                setTextColor(Color.parseColor("#E4E0D5"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                maxWidth = (220f * density).toInt()
+                setPadding(
+                    (12f * density).toInt(),
+                    (7f * density).toInt(),
+                    (12f * density).toInt(),
+                    (7f * density).toInt()
+                )
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 14f * density
+                    setColor(Color.parseColor("#EB141414"))
+                    setStroke((1f * density).toInt().coerceAtLeast(1), Color.parseColor("#C9A86A"))
+                }
+            }
+            preview.measure(
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            preview.layout(0, 0, preview.measuredWidth, preview.measuredHeight)
+
+            val clip = ClipData.newHtmlText("neo-selection", text, html.ifBlank { text })
+            val shadow = View.DragShadowBuilder(preview)
+            AuraXrStore.isDraggingText.value = true
+
+            // Give Compose a brief frame to mount the DropDockPanel when Notes is closed
+            // so its DragAndDropTarget receives ACTION_DRAG_STARTED.
+            web.postDelayed({
+                val decor = act.window?.decorView
+                decor?.setOnDragListener { _, event ->
+                    if (event.action == DragEvent.ACTION_DRAG_ENDED) {
+                        AuraXrStore.isDraggingText.value = false
+                        decor.setOnDragListener(null)
+                    }
+                    false
+                }
+                val started = web.startDragAndDrop(clip, shadow, null, 0)
+                if (!started) {
+                    AuraXrStore.isDraggingText.value = false
+                    decor?.setOnDragListener(null)
+                }
+                call.resolve(JSObject().put("started", started))
+            }, 48L)
+        }
     }
 
     @PluginMethod

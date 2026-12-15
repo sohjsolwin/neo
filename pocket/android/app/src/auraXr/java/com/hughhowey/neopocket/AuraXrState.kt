@@ -45,6 +45,7 @@ data class AuraXrUiState(
 
 object AuraXrStore {
     val state = MutableStateFlow(AuraXrUiState())
+    val isDraggingText = MutableStateFlow(false)
 
     @Volatile
     var isSpatialMode: Boolean = false

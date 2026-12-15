@@ -20,6 +20,7 @@
   let cachedNotesText = '';
   let loadingNotesFor = '';
   let lastSel = null;
+  let draggingTextActive = false;
 
   function currentLiveManuscriptSelection() {
     const sel = window.getSelection();
@@ -220,6 +221,7 @@
         stickies: [],
         darlings: [],
         hasSelection: false,
+        draggingText: draggingTextActive,
         searchOpen: false,
         menuOpen: false
       };
@@ -474,6 +476,7 @@
       stickies: stickyList,
       darlings: darlingItems,
       hasSelection: !!activeManuscriptSelection(),
+      draggingText: draggingTextActive,
       searchOpen: !!(searchEl && !searchEl.hidden),
       menuOpen: !!(menuEl && !menuEl.hidden)
     };
@@ -749,30 +752,66 @@
     }
   };
 
-  function appendBookNotes(rawText) {
-    if (typeof book === 'undefined' || !book) return false;
+  function activeNotesTargetPage() {
+    const chId = typeof currentChapterId !== 'undefined' ? currentChapterId : null;
+    if (chId && typeof notesPageOk === 'function' && notesPageOk(chId)) return chId;
+    return 'book';
+  }
+
+  async function appendBookNotes(rawText) {
+    if (typeof book === 'undefined' || !book) return { ok: false, targetPage: 'book' };
     const snippet = String(rawText || '').trim();
-    if (!snippet) return false;
+    if (!snippet) return { ok: false, targetPage: 'book' };
+    const targetPage = activeNotesTargetPage();
+    const kind = typeof notesKind === 'function'
+      ? notesKind(targetPage)
+      : (targetPage === 'book' ? 'notes' : 'notes-' + targetPage);
     const auxEd = document.getElementById('aux-editor');
-    const liveNotes = (auxEd && auxEd.dataset.book === book.id && auxEd.dataset.kind === 'notes')
-      ? htmlToPlain(auxEd.innerHTML)
-      : (cachedNotesBookId === book.id ? cachedNotesText : '');
-    const nextText = liveNotes ? (liveNotes + '\n\n' + snippet) : snippet;
-    const html = plainToHtml(nextText);
-    cachedNotesBookId = book.id;
-    cachedNotesText = nextText;
-    const key = book.id + '/notes';
+    let existingHtml = '';
+    if (auxEd && auxEd.dataset.book === book.id && auxEd.dataset.kind === kind) {
+      existingHtml = auxEd.innerHTML;
+    } else {
+      try {
+        existingHtml = await Promise.resolve(
+          typeof readNotesPage === 'function'
+            ? readNotesPage(book.id, targetPage)
+            : (typeof auxRead === 'function'
+              ? auxRead(book.id, kind)
+              : (window.neo && window.neo.readAux ? window.neo.readAux(book.id, kind) : ''))
+        );
+      } catch {
+        existingHtml = (targetPage === 'book' && cachedNotesBookId === book.id) ? plainToHtml(cachedNotesText) : '';
+      }
+    }
+    const cleanExisting = String(existingHtml || '').replace(/(<p>\s*<br\s*\/?>\s*<\/p>\s*)+$/i, '').trim();
+    const hasExistingText = !!htmlToPlain(cleanExisting);
+    const addHtml = plainToHtml(snippet);
+    const nextHtml = hasExistingText ? (cleanExisting + addHtml) : addHtml;
+    const nextPlain = htmlToPlain(nextHtml);
+
+    if (targetPage === 'book') {
+      cachedNotesBookId = book.id;
+      cachedNotesText = nextPlain;
+      if (typeof notesPeeksBook !== 'undefined') notesPeeksBook = nextPlain;
+    } else if (typeof notesPeeks !== 'undefined' && notesPeeks) {
+      notesPeeks[targetPage] = nextPlain;
+    }
+
+    const key = book.id + '/' + kind;
     if (typeof auxPending !== 'undefined' && typeof flushAux === 'function') {
-      auxPending[key] = { bookId: book.id, kind: 'notes', html, inFlight: false };
+      auxPending[key] = { bookId: book.id, kind, html: nextHtml, inFlight: false };
       flushAux();
     } else if (window.neo && window.neo.writeAux) {
-      window.neo.writeAux(book.id, 'notes', html).catch(() => {});
+      window.neo.writeAux(book.id, kind, nextHtml).catch(() => {});
     }
-    if (auxEd && auxEd.dataset.book === book.id && auxEd.dataset.kind === 'notes') {
-      auxEd.innerHTML = html;
+    if (auxEd && auxEd.dataset.book === book.id && auxEd.dataset.kind === kind) {
+      auxEd.innerHTML = nextHtml;
+    }
+    if (typeof renderNotesNav === 'function' && typeof currentTab !== 'undefined' && currentTab === 'notes') {
+      renderNotesNav();
     }
     scheduleSync();
-    return true;
+    return { ok: true, targetPage };
   }
 
   xr.isXr().then((res) => {
@@ -922,6 +961,8 @@
 
     function createDropOverlay(selText) {
       hideSelectionHandles();
+      const targetPage = activeNotesTargetPage();
+      const notesSub = targetPage === 'book' ? 'Copy passage into book notes' : 'Copy passage into chapter notes';
       const chip = document.createElement('div');
       chip.className = 'aura-drag-chip';
       chip.textContent = selText.trim().replace(/\s+/g, ' ');
@@ -931,7 +972,7 @@
       const notesTile = document.createElement('div');
       notesTile.className = 'aura-drop-tile';
       notesTile.dataset.drop = 'notes';
-      notesTile.innerHTML = '<div class="aura-drop-title">Drop to Notes</div><div class="aura-drop-sub">Copy passage into book notes</div>';
+      notesTile.innerHTML = '<div class="aura-drop-title">Drop to Notes</div><div class="aura-drop-sub">' + notesSub + '</div>';
 
       const darlingsTile = document.createElement('div');
       darlingsTile.className = 'aura-drop-tile';
@@ -941,6 +982,8 @@
       dock.append(notesTile, darlingsTile);
       document.body.append(dock, chip);
       document.body.classList.add('aura-dragging-text');
+      draggingTextActive = true;
+      pushSyncNow();
       return { chip, dock, notesTile, darlingsTile };
     }
 
@@ -968,12 +1011,14 @@
     }
 
     function clearDragUi() {
+      draggingTextActive = false;
       document.body.classList.remove('aura-dragging-text');
       if (drag && drag.ui) {
         drag.ui.chip.remove();
         drag.ui.dock.remove();
       }
       document.querySelectorAll('#bottombar .tab.aura-drop-hover').forEach((el) => el.classList.remove('aura-drop-hover'));
+      pushSyncNow();
     }
 
     document.addEventListener('contextmenu', (e) => {
@@ -1137,6 +1182,7 @@
       if (!drag || (e && e.pointerId !== undefined && e.pointerId !== drag.pointerId)) return;
       const cur = drag;
       drag = null;
+      draggingTextActive = false;
       try { document.documentElement.releasePointerCapture(cur.pointerId); } catch { /* ignore */ }
       document.body.classList.remove('aura-dragging-text');
       if (cur.ui) {
@@ -1144,6 +1190,7 @@
         cur.ui.dock.remove();
       }
       document.querySelectorAll('#bottombar .tab.aura-drop-hover').forEach((el) => el.classList.remove('aura-drop-hover'));
+      pushSyncNow();
 
       if (!cur.active) {
         if (e && e.type === 'pointerup' && document.caretRangeFromPoint) {
@@ -1177,9 +1224,13 @@
           });
         }
       } else if (cur.hoverTarget === 'notes') {
-        if (appendBookNotes(cur.sel.text) && typeof toast === 'function') {
-          toast(typeof t === 'function' ? t('Copied to Notes') : 'Copied to Notes');
-        }
+        Promise.resolve(appendBookNotes(cur.sel.text)).then((res) => {
+          if (res && res.ok && typeof toast === 'function') {
+            toast(res.targetPage === 'book'
+              ? (typeof t === 'function' ? t('Copied to Notes') : 'Copied to Notes')
+              : (typeof t === 'function' ? t('Copied to chapter notes') : 'Copied to chapter notes'));
+          }
+        }).catch(() => {});
         updateSelectionHandles();
       }
     }

@@ -115,8 +115,10 @@ fun AuraXrStudio(webView: WebView) {
 
     DisposableEffect(session) {
         AuraXrStore.onRequestFullSpace = { session?.scene?.requestFullSpace() }
+        AuraXrStore.onRequestHomeSpace = { session?.scene?.requestHomeSpace() }
         onDispose {
             AuraXrStore.onRequestFullSpace = null
+            AuraXrStore.onRequestHomeSpace = null
         }
     }
 
@@ -279,29 +281,11 @@ private fun StudioOrbiterBar(
                 )
             }
             HoverIconChip(
-                hoverLabel = "Pure Black",
-                active = state.oledOn,
-                onClick = { AuraXrStore.send("toggleOled") }
-            ) { tint ->
-                OledIcon(tint = tint)
-            }
-            HoverIconChip(
-                hoverLabel = "Home",
-                onClick = onHomeSpace
-            ) { tint ->
-                SpaceModeIcon(expand = false, tint = tint)
-            }
-            HoverIconChip(
                 hoverLabel = "Quiet",
                 onClick = onToggleQuiet
             ) { tint ->
                 QuietIcon(tint = tint)
             }
-            PillChip(
-                label = "⋯",
-                active = state.menuOpen,
-                onClick = { AuraXrStore.send("openMore") }
-            )
             OrbiterDivider()
             HoverIconChip(
                 hoverLabel = "Find",
@@ -314,6 +298,11 @@ private fun StudioOrbiterBar(
                 label = "Notes",
                 active = showNotes,
                 onClick = onToggleNotes
+            )
+            PillChip(
+                label = "⋯",
+                active = state.menuOpen,
+                onClick = { AuraXrStore.send("openMore") }
             )
         } else {
             Text(

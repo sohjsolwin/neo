@@ -27,6 +27,14 @@ class AuraXrPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun requestHomeSpace(call: PluginCall) {
+        activity?.runOnUiThread {
+            AuraXrStore.onRequestHomeSpace?.invoke()
+        }
+        call.resolve(JSObject())
+    }
+
+    @PluginMethod
     fun syncState(call: PluginCall) {
         val chaptersArr: JSArray? = call.getArray("chapters")
         val stickiesArr: JSArray? = call.getArray("stickies")

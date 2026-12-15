@@ -52,6 +52,9 @@ object AuraXrStore {
     var onRequestFullSpace: (() -> Unit)? = null
 
     @Volatile
+    var onRequestHomeSpace: (() -> Unit)? = null
+
+    @Volatile
     var dispatchCommand: ((action: String, payloadJson: String) -> Unit)? = null
 
     fun send(action: String, payloadJson: String = "{}") {

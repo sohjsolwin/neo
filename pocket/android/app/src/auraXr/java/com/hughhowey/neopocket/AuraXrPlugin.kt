@@ -93,26 +93,42 @@ class AuraXrPlugin : Plugin() {
 
             val clip = ClipData.newHtmlText("neo-selection", text, html.ifBlank { text })
             val shadow = View.DragShadowBuilder(preview)
-            AuraXrStore.isDraggingText.value = true
+            var launched = false
+            var timeoutRunnable: Runnable? = null
 
-            // Give Compose a brief frame to mount the DropDockPanel when Notes is closed
-            // so its DragAndDropTarget receives ACTION_DRAG_STARTED.
-            web.postDelayed({
+            fun launchDrag() {
+                if (launched) return
+                launched = true
+                AuraXrStore.onDropDockReady = null
+                timeoutRunnable?.let { web.removeCallbacks(it) }
                 val decor = act.window?.decorView
                 decor?.setOnDragListener { _, event ->
-                    if (event.action == DragEvent.ACTION_DRAG_ENDED) {
-                        AuraXrStore.isDraggingText.value = false
-                        decor.setOnDragListener(null)
+                    when (event.action) {
+                        DragEvent.ACTION_DRAG_STARTED -> true
+                        DragEvent.ACTION_DRAG_ENDED -> {
+                            AuraXrStore.isDraggingText.value = false
+                            decor.setOnDragListener(null)
+                            false
+                        }
+                        else -> false
                     }
-                    false
                 }
-                val started = web.startDragAndDrop(clip, shadow, null, 0)
+                val started = web.startDragAndDrop(clip, shadow, null, View.DRAG_FLAG_GLOBAL)
                 if (!started) {
                     AuraXrStore.isDraggingText.value = false
                     decor?.setOnDragListener(null)
                 }
                 call.resolve(JSObject().put("started", started))
-            }, 48L)
+            }
+
+            val fallback = Runnable { launchDrag() }
+            timeoutRunnable = fallback
+            AuraXrStore.onDropDockReady = {
+                web.post { launchDrag() }
+            }
+            AuraXrStore.isDraggingText.value = true
+            // Fallback if DropDockPanel is already positioned or delayed in layout.
+            web.postDelayed(fallback, 180L)
         }
     }
 

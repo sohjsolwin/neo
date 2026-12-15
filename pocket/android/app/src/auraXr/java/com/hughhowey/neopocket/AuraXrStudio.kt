@@ -262,15 +262,15 @@ private fun StudioOrbiterBar(
                 onClick = onToggleChapters
             )
             PillChip(
-                label = if (state.activeTab == "outline") "Manuscript" else "Outline",
+                label = "Outline",
                 active = state.activeTab == "outline",
                 onClick = {
                     val next = if (state.activeTab == "outline") "manuscript" else "outline"
                     AuraXrStore.send("switchTab", JSONObject().put("tab", next).toString())
                 }
             )
+            OrbiterDivider()
             if (state.wordCount.isNotEmpty()) {
-                OrbiterDivider()
                 Text(
                     text = state.wordCount,
                     color = OstMuted,
@@ -278,19 +278,42 @@ private fun StudioOrbiterBar(
                     modifier = Modifier.padding(horizontal = 6.dp)
                 )
             }
+            HoverIconChip(
+                hoverLabel = "Pure Black",
+                active = state.oledOn,
+                onClick = { AuraXrStore.send("toggleOled") }
+            ) { tint ->
+                OledIcon(tint = tint)
+            }
+            HoverIconChip(
+                hoverLabel = "Home",
+                onClick = onHomeSpace
+            ) { tint ->
+                SpaceModeIcon(expand = false, tint = tint)
+            }
+            HoverIconChip(
+                hoverLabel = "Quiet",
+                onClick = onToggleQuiet
+            ) { tint ->
+                QuietIcon(tint = tint)
+            }
+            PillChip(
+                label = "⋯",
+                active = state.menuOpen,
+                onClick = { AuraXrStore.send("openMore") }
+            )
             OrbiterDivider()
+            HoverIconChip(
+                hoverLabel = "Find",
+                active = state.searchOpen,
+                onClick = { AuraXrStore.send("toggleSearch") }
+            ) { tint ->
+                SearchIcon(tint = tint)
+            }
             PillChip(
                 label = "Notes",
                 active = showNotes,
                 onClick = onToggleNotes
-            )
-            PillChip(
-                label = "Find",
-                onClick = { AuraXrStore.send("openSearch") }
-            )
-            PillChip(
-                label = "⋯",
-                onClick = { AuraXrStore.send("openMore") }
             )
         } else {
             Text(
@@ -300,27 +323,26 @@ private fun StudioOrbiterBar(
                 letterSpacing = 2.sp,
                 modifier = Modifier.padding(horizontal = 8.dp)
             )
-        }
-
-        OrbiterDivider()
-        HoverIconChip(
-            hoverLabel = "Pure Black",
-            active = state.oledOn,
-            onClick = { AuraXrStore.send("toggleOled") }
-        ) { tint ->
-            OledIcon(tint = tint)
-        }
-        HoverIconChip(
-            hoverLabel = "Home",
-            onClick = onHomeSpace
-        ) { tint ->
-            SpaceModeIcon(expand = false, tint = tint)
-        }
-        HoverIconChip(
-            hoverLabel = "Quiet",
-            onClick = onToggleQuiet
-        ) { tint ->
-            QuietIcon(tint = tint)
+            OrbiterDivider()
+            HoverIconChip(
+                hoverLabel = "Pure Black",
+                active = state.oledOn,
+                onClick = { AuraXrStore.send("toggleOled") }
+            ) { tint ->
+                OledIcon(tint = tint)
+            }
+            HoverIconChip(
+                hoverLabel = "Home",
+                onClick = onHomeSpace
+            ) { tint ->
+                SpaceModeIcon(expand = false, tint = tint)
+            }
+            HoverIconChip(
+                hoverLabel = "Quiet",
+                onClick = onToggleQuiet
+            ) { tint ->
+                QuietIcon(tint = tint)
+            }
         }
     }
 }
@@ -1065,6 +1087,28 @@ private fun QuietIcon(tint: Color) {
         drawCircle(
             color = tint,
             radius = 2.4.dp.toPx()
+        )
+    }
+}
+
+@Composable
+private fun SearchIcon(tint: Color) {
+    Canvas(modifier = Modifier.size(15.dp)) {
+        val sx = size.width / 24f
+        val sy = size.height / 24f
+        val stroke = 1.8.dp.toPx()
+        drawCircle(
+            color = tint,
+            radius = 6.2f * sx,
+            center = Offset(10.5f * sx, 10.5f * sy),
+            style = Stroke(width = stroke)
+        )
+        drawLine(
+            color = tint,
+            start = Offset(15.2f * sx, 15.2f * sy),
+            end = Offset(20f * sx, 20f * sy),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round
         )
     }
 }

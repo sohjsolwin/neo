@@ -91,7 +91,9 @@ class AuraXrPlugin : Plugin() {
             notesText = call.getString("notesText", "") ?: "",
             stickies = stickies,
             darlings = darlings,
-            hasSelection = call.getBoolean("hasSelection", false) == true
+            hasSelection = call.getBoolean("hasSelection", false) == true,
+            searchOpen = call.getBoolean("searchOpen", false) == true,
+            menuOpen = call.getBoolean("menuOpen", false) == true
         )
 
         call.resolve(JSObject())

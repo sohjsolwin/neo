@@ -37,7 +37,9 @@ data class AuraXrUiState(
     val notesText: String = "",
     val stickies: List<XrStickyItem> = emptyList(),
     val darlings: List<XrDarlingItem> = emptyList(),
-    val hasSelection: Boolean = false
+    val hasSelection: Boolean = false,
+    val searchOpen: Boolean = false,
+    val menuOpen: Boolean = false
 )
 
 object AuraXrStore {

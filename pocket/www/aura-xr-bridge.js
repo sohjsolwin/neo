@@ -166,7 +166,9 @@
         notesText: '',
         stickies: [],
         darlings: [],
-        hasSelection: false
+        hasSelection: false,
+        searchOpen: false,
+        menuOpen: false
       };
     }
 
@@ -233,6 +235,8 @@
 
     const wordEl = document.getElementById('word-counter');
     const goalEl = document.getElementById('goal-counter');
+    const searchEl = document.getElementById('searchbar');
+    const menuEl = document.getElementById('pocket-menu');
 
     return {
       inBook: true,
@@ -247,7 +251,9 @@
       notesText: cachedNotesBookId === book.id ? cachedNotesText : '',
       stickies: stickyList,
       darlings: darlingItems,
-      hasSelection: !!activeManuscriptSelection()
+      hasSelection: !!activeManuscriptSelection(),
+      searchOpen: !!(searchEl && !searchEl.hidden),
+      menuOpen: !!(menuEl && !menuEl.hidden)
     };
   }
 
@@ -291,13 +297,20 @@
       scheduleSync();
       return;
     }
-    if (action === 'openSearch') {
-      if (typeof openSearch === 'function') openSearch();
+    if (action === 'openSearch' || action === 'toggleSearch') {
+      const searchEl = document.getElementById('searchbar');
+      if (searchEl && !searchEl.hidden && typeof closeSearch === 'function') {
+        closeSearch();
+      } else if (typeof openSearch === 'function') {
+        openSearch();
+      }
+      scheduleSync();
       return;
     }
     if (action === 'openMore') {
       const more = document.getElementById('pocket-more');
       if (more) more.click();
+      scheduleSync();
       return;
     }
     if (action === 'switchTab') {
@@ -450,7 +463,7 @@
     } catch { /* ignore */ }
 
     const obs = new MutationObserver(scheduleSync);
-    ['editor-view', 'nav-list', 'sticky-list', 'word-counter', 'goal-counter', 'tabs'].forEach((id) => {
+    ['editor-view', 'nav-list', 'sticky-list', 'word-counter', 'goal-counter', 'tabs', 'searchbar', 'pocket-menu'].forEach((id) => {
       const el = document.getElementById(id);
       if (el) obs.observe(el, { childList: true, subtree: true, attributes: true, characterData: true });
     });

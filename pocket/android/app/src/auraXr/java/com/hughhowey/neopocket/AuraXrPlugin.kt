@@ -41,6 +41,7 @@ class AuraXrPlugin : Plugin() {
         val cardsArr: JSArray? = call.getArray("cards")
         val notesPagesArr: JSArray? = call.getArray("notesPages")
         val notesSideObj: JSObject? = call.getObject("notesSide")
+        val sideNotesArr: JSArray? = call.getArray("sideNotes")
         val looseCardsArr: JSArray? = call.getArray("looseCards")
         val stickiesArr: JSArray? = call.getArray("stickies")
         val darlingsArr: JSArray? = call.getArray("darlings")
@@ -141,14 +142,44 @@ class AuraXrPlugin : Plugin() {
             }
         }
 
+        val notesChapters = ArrayList<XrNotesChapterItem>()
+        val nsChArr = notesSideObj?.optJSONArray("chapterNotes")
+        if (nsChArr != null) {
+            for (i in 0 until nsChArr.length()) {
+                val o = nsChArr.optJSONObject(i) ?: continue
+                notesChapters.add(
+                    XrNotesChapterItem(
+                        chapterId = o.optString("chapterId", ""),
+                        label = o.optString("label", ""),
+                        preview = o.optString("preview", "")
+                    )
+                )
+            }
+        }
+
         val notesSide = XrNotesSideState(
             mode = notesSideObj?.optString("mode", "book") ?: "book",
             title = notesSideObj?.optString("title", "Across the book") ?: "Across the book",
             chapterId = notesSideObj?.optString("chapterId", "") ?: "",
             outlineNote = notesSideObj?.optString("outlineNote", "") ?: "",
             placeholders = notesPlaceholders,
-            darlings = notesDarlings
+            darlings = notesDarlings,
+            chapterNotes = notesChapters
         )
+
+        val sideNotes = ArrayList<XrSideNoteItem>()
+        if (sideNotesArr != null) {
+            for (i in 0 until sideNotesArr.length()) {
+                val o: JSONObject = sideNotesArr.optJSONObject(i) ?: continue
+                sideNotes.add(
+                    XrSideNoteItem(
+                        page = o.optString("page", ""),
+                        label = o.optString("label", ""),
+                        preview = o.optString("preview", "")
+                    )
+                )
+            }
+        }
 
         val looseCards = ArrayList<XrLooseCardItem>()
         if (looseCardsArr != null) {
@@ -212,6 +243,7 @@ class AuraXrPlugin : Plugin() {
             notesPage = call.getString("notesPage", "book") ?: "book",
             notesPages = notesPages,
             notesSide = notesSide,
+            sideNotes = sideNotes,
             looseCards = looseCards,
             canAddLooseCard = call.getBoolean("canAddLooseCard", false) == true,
             notesText = call.getString("notesText", "") ?: "",

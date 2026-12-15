@@ -214,7 +214,8 @@
         cards: [],
         notesPage: 'book',
         notesPages: [],
-        notesSide: { mode: 'book', title: 'Across the book', chapterId: '', outlineNote: '', placeholders: [], darlings: [] },
+        notesSide: { mode: 'book', title: 'Across the book', chapterId: '', outlineNote: '', placeholders: [], darlings: [], chapterNotes: [] },
+        sideNotes: [],
         looseCards: [],
         canAddLooseCard: false,
         notesText: '',
@@ -365,8 +366,32 @@
       chapterId: '',
       outlineNote: '',
       placeholders: [],
-      darlings: []
+      darlings: [],
+      chapterNotes: []
     };
+
+    const sideNotes = [];
+    if (tab === 'manuscript') {
+      const chPeeks = typeof notesPeeks !== 'undefined' && notesPeeks ? notesPeeks : {};
+      const chNote = curCh && (typeof isStory !== 'function' || isStory(curCh)) ? String(chPeeks[curCh] || '').trim() : '';
+      if (chNote) {
+        sideNotes.push({
+          page: curCh,
+          label: typeof notesLabel === 'function' ? notesLabel(curCh) : curCh,
+          preview: previewOf(chNote)
+        });
+      }
+      const bookNote = String(
+        (typeof notesPeeksBook !== 'undefined' && notesPeeksBook) || (cachedNotesBookId === book.id ? cachedNotesText : '') || ''
+      ).trim();
+      if (bookNote) {
+        sideNotes.push({
+          page: 'book',
+          label: typeof t === 'function' ? t('The Book') : 'The Book',
+          preview: previewOf(bookNote)
+        });
+      }
+    }
 
     if (tab === 'notes') {
       const bookPeek = typeof notesPeeksBook !== 'undefined' ? notesPeeksBook : '';
@@ -396,6 +421,13 @@
       const orderOf = (cid) => (Array.isArray(book.chapterOrder) ? book.chapterOrder.indexOf(cid) : -1);
       const inBookStickies = openStickies.filter((s) => orderOf(s.chapterId) >= 0);
       if (activeNotesPage === 'book') {
+        const chNotes = (Array.isArray(book.chapterOrder) ? book.chapterOrder : [])
+          .filter((chId) => (typeof isStory !== 'function' || isStory(chId)) && String(chPeeks[chId] || '').trim())
+          .map((chId) => ({
+            chapterId: chId,
+            label: typeof notesLabel === 'function' ? notesLabel(chId) : chId,
+            preview: previewOf(chPeeks[chId])
+          }));
         notesSide = {
           mode: 'book',
           title: typeof t === 'function' ? t('Across the book') : 'Across the book',
@@ -410,7 +442,8 @@
               text: String(s.text || ''),
               canOpenChapterNotes: typeof isStory === 'function' ? isStory(s.chapterId) : true
             })),
-          darlings: []
+          darlings: [],
+          chapterNotes: chNotes
         };
       } else {
         const chDarlings = (typeof darlings !== 'undefined' && Array.isArray(darlings))
@@ -433,7 +466,8 @@
               text: String(s.text || ''),
               canOpenChapterNotes: false
             })),
-          darlings: chDarlings
+          darlings: chDarlings,
+          chapterNotes: []
         };
       }
     }
@@ -470,6 +504,7 @@
       notesPage: activeNotesPage,
       notesPages,
       notesSide,
+      sideNotes,
       looseCards,
       canAddLooseCard,
       notesText: cachedNotesBookId === book.id ? cachedNotesText : '',
@@ -631,6 +666,8 @@
       const html = plainToHtml(text);
       cachedNotesBookId = book.id;
       cachedNotesText = text.trim();
+      if (typeof notesPeeksBook !== 'undefined') notesPeeksBook = text.trim();
+      if (typeof renderSideNotesPreview === 'function') renderSideNotesPreview();
       const key = book.id + '/notes';
       if (typeof auxPending !== 'undefined' && typeof flushAux === 'function') {
         auxPending[key] = { bookId: book.id, kind: 'notes', html, inFlight: false };
@@ -695,9 +732,45 @@
       scheduleSync();
       return;
     }
+    if (action === 'saveSticky') {
+      if (typeof stickies !== 'undefined' && Array.isArray(stickies) && payload.id) {
+        const s = stickies.find((x) => x && x.id === payload.id);
+        if (s) {
+          s.text = String(payload.text || '');
+          if (typeof scheduleStickiesSave === 'function') scheduleStickiesSave();
+          if (typeof renderStickies === 'function') renderStickies();
+          scheduleSync();
+        }
+      }
+      return;
+    }
+    if (action === 'insertPlaceholder') {
+      if (typeof insertPlaceholderFromPane === 'function') insertPlaceholderFromPane();
+      else if (typeof insertPlaceholder === 'function') insertPlaceholder();
+      if (document.body.classList.contains('aura-xr-spatial')) {
+        const pane = document.getElementById('side-pane');
+        if (pane) {
+          pane.classList.remove('open');
+          pane.dataset.clickedOpen = '0';
+          if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#side-pane')) {
+            document.activeElement.blur();
+          }
+        }
+      }
+      pushSyncNow();
+      return;
+    }
     if (action === 'openNotesPage') {
-      if (typeof openNotesPage === 'function' && payload.page) openNotesPage(payload.page);
-      scheduleSync();
+      if (payload.page) {
+        if (typeof jumpToNotesPage === 'function') jumpToNotesPage(payload.page);
+        else {
+          if (typeof switchTab === 'function' && typeof currentTab !== 'undefined' && currentTab !== 'notes') {
+            switchTab('notes');
+          }
+          if (typeof openNotesPage === 'function') openNotesPage(payload.page);
+        }
+      }
+      pushSyncNow();
       return;
     }
     if (action === 'copyToNotes') {
@@ -810,6 +883,7 @@
     if (typeof renderNotesNav === 'function' && typeof currentTab !== 'undefined' && currentTab === 'notes') {
       renderNotesNav();
     }
+    if (typeof renderSideNotesPreview === 'function') renderSideNotesPreview();
     scheduleSync();
     return { ok: true, targetPage };
   }

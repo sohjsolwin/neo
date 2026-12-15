@@ -61,13 +61,26 @@ data class XrNotesDarlingItem(
     val text: String
 )
 
+data class XrNotesChapterItem(
+    val chapterId: String,
+    val label: String,
+    val preview: String
+)
+
+data class XrSideNoteItem(
+    val page: String,
+    val label: String,
+    val preview: String
+)
+
 data class XrNotesSideState(
     val mode: String = "book",
     val title: String = "Across the book",
     val chapterId: String = "",
     val outlineNote: String = "",
     val placeholders: List<XrNotesPlaceholderItem> = emptyList(),
-    val darlings: List<XrNotesDarlingItem> = emptyList()
+    val darlings: List<XrNotesDarlingItem> = emptyList(),
+    val chapterNotes: List<XrNotesChapterItem> = emptyList()
 )
 
 data class XrLooseCardItem(
@@ -95,6 +108,7 @@ data class AuraXrUiState(
     val notesPage: String = "book",
     val notesPages: List<XrNotesPageItem> = emptyList(),
     val notesSide: XrNotesSideState = XrNotesSideState(),
+    val sideNotes: List<XrSideNoteItem> = emptyList(),
     val looseCards: List<XrLooseCardItem> = emptyList(),
     val canAddLooseCard: Boolean = false,
     val notesText: String = "",

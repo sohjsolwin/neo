@@ -353,7 +353,6 @@ private fun StudioOrbiterBar(
                     label = tab.label,
                     palette = palette,
                     active = state.activeTab == tab.id,
-                    dropTarget = state.draggingText && (tab.id == "notes" || tab.id == "darlings"),
                     onClick = {
                         AuraXrStore.send("switchTab", JSONObject().put("tab", tab.id).toString())
                     }
@@ -956,6 +955,30 @@ private fun SideSpatialPane(
                                 )
                             }
                         }
+                        if (ns.chapterNotes.isNotEmpty()) {
+                            item(key = "ns-book-chnotes-label") {
+                                SideSectionLabel(
+                                    label = "CHAPTER NOTES",
+                                    count = ns.chapterNotes.size,
+                                    palette = palette,
+                                    topPad = 8
+                                )
+                            }
+                            items(ns.chapterNotes, key = { "cn:${it.chapterId}" }) { cn ->
+                                NotesSideCard(
+                                    chapterLabel = cn.label,
+                                    text = cn.preview,
+                                    palette = palette,
+                                    primaryAction = "Open ↗",
+                                    onPrimary = {
+                                        AuraXrStore.send(
+                                            "openNotesPage",
+                                            JSONObject().put("page", cn.chapterId).toString()
+                                        )
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -972,11 +995,24 @@ private fun SideSpatialPane(
                         }
                     }
 
+                    if (state.sideNotes.isNotEmpty()) {
+                        item(key = "side-notes-title") {
+                            SideSectionLabel(
+                                label = "BOOK & CHAPTER NOTES",
+                                palette = palette,
+                                topPad = if (state.cards.isNotEmpty()) 8 else 0
+                            )
+                        }
+                        items(state.sideNotes, key = { "sn:${it.page}" }) { note ->
+                            SideNotePeekCard(note = note, palette = palette)
+                        }
+                    }
+
                     item(key = "stickies-title") {
                         SideSectionLabel(
                             label = "NOTES & COMMENTS",
                             palette = palette,
-                            topPad = if (state.cards.isNotEmpty()) 8 else 0
+                            topPad = if (state.cards.isNotEmpty() || state.sideNotes.isNotEmpty()) 8 else 0
                         )
                     }
 
@@ -992,63 +1028,192 @@ private fun SideSpatialPane(
                         }
                     } else {
                         items(state.stickies, key = { it.id }) { s ->
-                            Column(
+                            StickyItemCard(sticky = s, palette = palette)
+                        }
+                    }
+
+                    if (state.activeTab == "manuscript") {
+                        item(key = "sticky-add") {
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(palette.card)
                                     .border(1.dp, palette.hairline, RoundedCornerShape(10.dp))
-                                    .clickable {
-                                        AuraXrStore.send(
-                                            "jumpSticky",
-                                            JSONObject()
-                                                .put("id", s.id)
-                                                .put("chapterId", s.chapterId)
-                                                .toString()
-                                        )
-                                    }
-                                    .padding(12.dp)
+                                    .clickable { AuraXrStore.send("insertPlaceholder") }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = s.chapterLabel.ifEmpty { "Note" },
-                                        color = palette.accent,
-                                        fontSize = 11.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Text(
-                                        text = "✓",
-                                        color = palette.muted,
-                                        fontSize = 12.sp,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .clickable {
-                                                AuraXrStore.send(
-                                                    "resolveSticky",
-                                                    JSONObject().put("id", s.id).toString()
-                                                )
-                                            }
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
-                                Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = s.text.ifEmpty { "(no words yet)" },
-                                    color = palette.ink,
-                                    fontSize = 13.sp,
-                                    lineHeight = 18.sp
+                                    text = "+ Placeholder",
+                                    color = palette.accent,
+                                    fontSize = 12.sp
                                 )
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SideNotePeekCard(
+    note: XrSideNoteItem,
+    palette: StudioPalette
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(palette.card)
+            .border(1.dp, palette.hairline, RoundedCornerShape(10.dp))
+            .clickable {
+                AuraXrStore.send(
+                    "openNotesPage",
+                    JSONObject().put("page", note.page).toString()
+                )
+            }
+            .padding(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = note.label.uppercase(),
+                color = palette.ink,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.8.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = "↗",
+                color = palette.accent,
+                fontSize = 11.sp
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = note.preview,
+            color = palette.muted,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun StickyItemCard(
+    sticky: XrStickyItem,
+    palette: StudioPalette
+) {
+    var draft by remember(sticky.id) { mutableStateOf(sticky.text) }
+    var focused by remember { mutableStateOf(false) }
+
+    LaunchedEffect(sticky.text, focused) {
+        if (!focused && sticky.text != draft) {
+            draft = sticky.text
+        }
+    }
+
+    LaunchedEffect(draft, sticky.id) {
+        if (draft == sticky.text) return@LaunchedEffect
+        delay(500)
+        AuraXrStore.send(
+            "saveSticky",
+            JSONObject()
+                .put("id", sticky.id)
+                .put("text", draft)
+                .toString()
+        )
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(palette.card)
+            .border(
+                width = 1.dp,
+                color = if (focused) palette.accent else palette.hairline,
+                shape = RoundedCornerShape(10.dp)
+            )
+            .padding(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = sticky.chapterLabel.ifEmpty { "Note" },
+                color = palette.accent,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = "Go to ↗",
+                color = palette.muted,
+                fontSize = 11.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable {
+                        AuraXrStore.send(
+                            "jumpSticky",
+                            JSONObject()
+                                .put("id", sticky.id)
+                                .put("chapterId", sticky.chapterId)
+                                .toString()
+                        )
+                    }
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+            Text(
+                text = "✓",
+                color = palette.muted,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable {
+                        AuraXrStore.send(
+                            "resolveSticky",
+                            JSONObject().put("id", sticky.id).toString()
+                        )
+                    }
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Box(modifier = Modifier.fillMaxWidth()) {
+            if (draft.isEmpty()) {
+                Text(
+                    text = "What needs doing here?",
+                    color = palette.muted,
+                    fontSize = 12.sp
+                )
+            }
+            BasicTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                textStyle = TextStyle(
+                    color = palette.ink,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp
+                ),
+                cursorBrush = SolidColor(palette.accent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { focused = it.isFocused }
+            )
         }
     }
 }
@@ -1449,7 +1614,6 @@ private fun OrbiterTabChip(
     label: String,
     palette: StudioPalette,
     active: Boolean = false,
-    dropTarget: Boolean = false,
     onClick: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -1465,13 +1629,6 @@ private fun OrbiterTabChip(
                     else -> Color.Transparent
                 }
             )
-            .then(
-                if (dropTarget) {
-                    Modifier.border(1.dp, palette.accent.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
-                } else {
-                    Modifier
-                }
-            )
             .hoverable(interactionSource)
             .clickable(
                 interactionSource = interactionSource,
@@ -1483,7 +1640,7 @@ private fun OrbiterTabChip(
         Text(
             text = label,
             color = when {
-                active || dropTarget -> palette.accent
+                active -> palette.accent
                 hovered -> palette.ink
                 else -> palette.muted
             },

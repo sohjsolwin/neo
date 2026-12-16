@@ -90,7 +90,7 @@ data class XrLooseCardItem(
     val heldWords: Int
 )
 
-data class AuraXrUiState(
+data class NeoXrUiState(
     val inBook: Boolean = false,
     val bookId: String = "",
     val bookTitle: String = "",
@@ -120,8 +120,8 @@ data class AuraXrUiState(
     val menuOpen: Boolean = false
 )
 
-object AuraXrStore {
-    val state = MutableStateFlow(AuraXrUiState())
+object NeoXrStore {
+    val state = MutableStateFlow(NeoXrUiState())
 
     @Volatile
     var isSpatialMode: Boolean = false

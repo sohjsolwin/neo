@@ -148,8 +148,8 @@ private fun studioPaletteFor(pageTheme: String, oledOn: Boolean): StudioPalette 
 }
 
 @Composable
-fun AuraXrStudio(webView: WebView) {
-    val state by AuraXrStore.state.collectAsState()
+fun NeoXrStudio(webView: WebView) {
+    val state by NeoXrStore.state.collectAsState()
     val palette = remember(state.pageTheme, state.oledOn) {
         studioPaletteFor(state.pageTheme, state.oledOn)
     }
@@ -161,17 +161,17 @@ fun AuraXrStudio(webView: WebView) {
     var quietOrbiter by remember { mutableStateOf(false) }
 
     DisposableEffect(session) {
-        AuraXrStore.onRequestFullSpace = { session?.scene?.requestFullSpace() }
-        AuraXrStore.onRequestHomeSpace = { session?.scene?.requestHomeSpace() }
+        NeoXrStore.onRequestFullSpace = { session?.scene?.requestFullSpace() }
+        NeoXrStore.onRequestHomeSpace = { session?.scene?.requestHomeSpace() }
         onDispose {
-            AuraXrStore.onRequestFullSpace = null
-            AuraXrStore.onRequestHomeSpace = null
+            NeoXrStore.onRequestFullSpace = null
+            NeoXrStore.onRequestHomeSpace = null
         }
     }
 
     LaunchedEffect(spatialEnabled) {
-        AuraXrStore.isSpatialMode = spatialEnabled
-        AuraXrStore.send("setSpatialMode", JSONObject().put("spatial", spatialEnabled).toString())
+        NeoXrStore.isSpatialMode = spatialEnabled
+        NeoXrStore.send("setSpatialMode", JSONObject().put("spatial", spatialEnabled).toString())
     }
 
     if (spatialEnabled) {
@@ -265,7 +265,7 @@ fun AuraXrStudio(webView: WebView) {
 
 @Composable
 private fun StudioOrbiterBar(
-    state: AuraXrUiState,
+    state: NeoXrUiState,
     palette: StudioPalette,
     showChapters: Boolean,
     showNotes: Boolean,
@@ -345,7 +345,7 @@ private fun StudioOrbiterBar(
             OrbiterTabChip(
                 label = "‹ Shelf",
                 palette = palette,
-                onClick = { AuraXrStore.send("backToShelf") }
+                onClick = { NeoXrStore.send("backToShelf") }
             )
             Spacer(Modifier.width(24.dp))
             barTabs.forEach { tab ->
@@ -354,7 +354,7 @@ private fun StudioOrbiterBar(
                     palette = palette,
                     active = state.activeTab == tab.id,
                     onClick = {
-                        AuraXrStore.send("switchTab", JSONObject().put("tab", tab.id).toString())
+                        NeoXrStore.send("switchTab", JSONObject().put("tab", tab.id).toString())
                     }
                 )
             }
@@ -365,14 +365,14 @@ private fun StudioOrbiterBar(
                 OrbiterCounter(
                     text = state.goalText,
                     palette = palette,
-                    onClick = { AuraXrStore.send("openStats") }
+                    onClick = { NeoXrStore.send("openStats") }
                 )
             }
             if (state.wordCount.isNotEmpty()) {
                 OrbiterCounter(
                     text = state.wordCount,
                     palette = palette,
-                    onClick = { AuraXrStore.send("cycleWordCount") }
+                    onClick = { NeoXrStore.send("cycleWordCount") }
                 )
             }
             Spacer(Modifier.width(8.dp))
@@ -382,7 +382,7 @@ private fun StudioOrbiterBar(
                     palette = palette,
                     active = state.searchOpen,
                     onHoverChange = ::handleHover,
-                    onClick = { AuraXrStore.send("toggleSearch") }
+                    onClick = { NeoXrStore.send("toggleSearch") }
                 ) { tint ->
                     SearchIcon(tint = tint)
                 }
@@ -401,7 +401,7 @@ private fun StudioOrbiterBar(
                 palette = palette,
                 active = state.menuOpen,
                 onHoverChange = ::handleHover,
-                onClick = { AuraXrStore.send("openMore") }
+                onClick = { NeoXrStore.send("openMore") }
             ) { tint ->
                 MoreDotsIcon(tint = tint)
             }
@@ -453,7 +453,7 @@ private fun StudioOrbiterBar(
 
 @Composable
 private fun ChaptersSpatialPane(
-    state: AuraXrUiState,
+    state: NeoXrUiState,
     palette: StudioPalette,
     onClose: () -> Unit
 ) {
@@ -483,7 +483,7 @@ private fun ChaptersSpatialPane(
         val chapters = chaptersState
         val from = if (chId != null) chapters.indexOfFirst { it.id == chId } else -1
         if (chId != null && from != -1 && to != null && from != to) {
-            AuraXrStore.send(
+            NeoXrStore.send(
                 "reorderChapter",
                 JSONObject().put("id", chId).put("toIndex", to).toString()
             )
@@ -522,7 +522,7 @@ private fun ChaptersSpatialPane(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
-                                AuraXrStore.send(
+                                NeoXrStore.send(
                                     "openNotesPage",
                                     JSONObject().put("page", np.id).toString()
                                 )
@@ -645,7 +645,7 @@ private fun ChaptersSpatialPane(
                                 }
                             )
                             .clickable {
-                                AuraXrStore.send(
+                                NeoXrStore.send(
                                     "focusChapter",
                                     JSONObject().put("id", ch.id).toString()
                                 )
@@ -743,7 +743,7 @@ private fun ChaptersSpatialPane(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { AuraXrStore.send("newChapter") }
+                    .clickable { NeoXrStore.send("newChapter") }
                     .padding(14.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -759,7 +759,7 @@ private fun ChaptersSpatialPane(
 
 @Composable
 private fun SideSpatialPane(
-    state: AuraXrUiState,
+    state: NeoXrUiState,
     palette: StudioPalette,
     onClose: () -> Unit
 ) {
@@ -801,7 +801,7 @@ private fun SideSpatialPane(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
                                     .border(1.dp, palette.hairline, RoundedCornerShape(10.dp))
-                                    .clickable { AuraXrStore.send("addLooseCard") }
+                                    .clickable { NeoXrStore.send("addLooseCard") }
                                     .padding(vertical = 10.dp),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -863,14 +863,14 @@ private fun SideSpatialPane(
                                     palette = palette,
                                     primaryAction = if (ph.text.isNotEmpty()) "Copy to notes" else null,
                                     onPrimary = {
-                                        AuraXrStore.send(
+                                        NeoXrStore.send(
                                             "copyToNotes",
                                             JSONObject().put("text", ph.text).toString()
                                         )
                                     },
                                     secondaryAction = "Go to ↗",
                                     onSecondary = {
-                                        AuraXrStore.send(
+                                        NeoXrStore.send(
                                             "jumpSticky",
                                             JSONObject()
                                                 .put("id", ph.id)
@@ -905,7 +905,7 @@ private fun SideSpatialPane(
                                     palette = palette,
                                     primaryAction = "Copy to notes",
                                     onPrimary = {
-                                        AuraXrStore.send(
+                                        NeoXrStore.send(
                                             "copyToNotes",
                                             JSONObject().put("text", dar.text).toString()
                                         )
@@ -937,14 +937,14 @@ private fun SideSpatialPane(
                                     palette = palette,
                                     primaryAction = if (ph.canOpenChapterNotes) "Chapter notes" else null,
                                     onPrimary = {
-                                        AuraXrStore.send(
+                                        NeoXrStore.send(
                                             "openNotesPage",
                                             JSONObject().put("page", ph.chapterId).toString()
                                         )
                                     },
                                     secondaryAction = "Go to ↗",
                                     onSecondary = {
-                                        AuraXrStore.send(
+                                        NeoXrStore.send(
                                             "jumpSticky",
                                             JSONObject()
                                                 .put("id", ph.id)
@@ -971,7 +971,7 @@ private fun SideSpatialPane(
                                     palette = palette,
                                     primaryAction = "Open ↗",
                                     onPrimary = {
-                                        AuraXrStore.send(
+                                        NeoXrStore.send(
                                             "openNotesPage",
                                             JSONObject().put("page", cn.chapterId).toString()
                                         )
@@ -1039,7 +1039,7 @@ private fun SideSpatialPane(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
                                     .border(1.dp, palette.hairline, RoundedCornerShape(10.dp))
-                                    .clickable { AuraXrStore.send("insertPlaceholder") }
+                                    .clickable { NeoXrStore.send("insertPlaceholder") }
                                     .padding(vertical = 10.dp),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -1069,7 +1069,7 @@ private fun SideNotePeekCard(
             .background(palette.card)
             .border(1.dp, palette.hairline, RoundedCornerShape(10.dp))
             .clickable {
-                AuraXrStore.send(
+                NeoXrStore.send(
                     "openNotesPage",
                     JSONObject().put("page", note.page).toString()
                 )
@@ -1126,7 +1126,7 @@ private fun StickyItemCard(
     LaunchedEffect(draft, sticky.id) {
         if (draft == sticky.text) return@LaunchedEffect
         delay(500)
-        AuraXrStore.send(
+        NeoXrStore.send(
             "saveSticky",
             JSONObject()
                 .put("id", sticky.id)
@@ -1167,7 +1167,7 @@ private fun StickyItemCard(
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
                     .clickable {
-                        AuraXrStore.send(
+                        NeoXrStore.send(
                             "jumpSticky",
                             JSONObject()
                                 .put("id", sticky.id)
@@ -1184,7 +1184,7 @@ private fun StickyItemCard(
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
                     .clickable {
-                        AuraXrStore.send(
+                        NeoXrStore.send(
                             "resolveSticky",
                             JSONObject().put("id", sticky.id).toString()
                         )
@@ -1264,7 +1264,7 @@ private fun ChapterOutlineNoteBox(
     LaunchedEffect(draft, chapterId) {
         if (draft == initialText || chapterId.isEmpty()) return@LaunchedEffect
         delay(500)
-        AuraXrStore.send(
+        NeoXrStore.send(
             "saveCardNote",
             JSONObject()
                 .put("kind", "chapter")
@@ -1388,7 +1388,7 @@ private fun LooseCardRow(
     LaunchedEffect(draft, card.id) {
         if (draft == card.text) return@LaunchedEffect
         delay(500)
-        AuraXrStore.send(
+        NeoXrStore.send(
             "saveLooseCard",
             JSONObject()
                 .put("id", card.id)
@@ -1443,7 +1443,7 @@ private fun LooseCardRow(
                 fontSize = 11.sp,
                 modifier = Modifier
                     .clickable {
-                        AuraXrStore.send(
+                        NeoXrStore.send(
                             "removeLooseCard",
                             JSONObject().put("id", card.id).toString()
                         )
@@ -1479,7 +1479,7 @@ private fun SideCardItem(
     LaunchedEffect(draft, card.kind, card.chId, card.id) {
         if (draft == card.text) return@LaunchedEffect
         delay(500)
-        AuraXrStore.send(
+        NeoXrStore.send(
             "saveCardNote",
             JSONObject()
                 .put("kind", card.kind)
@@ -1513,7 +1513,7 @@ private fun SideCardItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable {
-                    AuraXrStore.send(
+                    NeoXrStore.send(
                         "focusCard",
                         JSONObject()
                             .put("kind", card.kind)

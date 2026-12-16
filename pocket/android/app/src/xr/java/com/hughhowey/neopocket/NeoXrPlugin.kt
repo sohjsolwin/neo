@@ -8,20 +8,20 @@ import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import org.json.JSONObject
 
-@CapacitorPlugin(name = "AuraXr")
-class AuraXrPlugin : Plugin() {
+@CapacitorPlugin(name = "NeoXr")
+class NeoXrPlugin : Plugin() {
     @PluginMethod
     fun isXr(call: PluginCall) {
         val out = JSObject()
         out.put("supported", true)
-        out.put("spatial", AuraXrStore.isSpatialMode)
+        out.put("spatial", NeoXrStore.isSpatialMode)
         call.resolve(out)
     }
 
     @PluginMethod
     fun requestFullSpace(call: PluginCall) {
         activity?.runOnUiThread {
-            AuraXrStore.onRequestFullSpace?.invoke()
+            NeoXrStore.onRequestFullSpace?.invoke()
         }
         call.resolve(JSObject())
     }
@@ -29,7 +29,7 @@ class AuraXrPlugin : Plugin() {
     @PluginMethod
     fun requestHomeSpace(call: PluginCall) {
         activity?.runOnUiThread {
-            AuraXrStore.onRequestHomeSpace?.invoke()
+            NeoXrStore.onRequestHomeSpace?.invoke()
         }
         call.resolve(JSObject())
     }
@@ -225,7 +225,7 @@ class AuraXrPlugin : Plugin() {
             }
         }
 
-        AuraXrStore.state.value = AuraXrUiState(
+        NeoXrStore.state.value = NeoXrUiState(
             inBook = call.getBoolean("inBook", false) == true,
             bookId = call.getString("bookId", "") ?: "",
             bookTitle = call.getString("bookTitle", "") ?: "",

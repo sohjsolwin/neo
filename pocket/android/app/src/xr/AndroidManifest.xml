@@ -13,7 +13,7 @@
         </activity>
 
         <activity
-            android:name=".AuraXrActivity"
+            android:name=".NeoXrActivity"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
             android:exported="true"
             android:label="@string/title_activity_main"

@@ -22,7 +22,7 @@ android {
             applicationId "com.hughhowey.neopocket"
             minSdk rootProject.ext.minSdkVersion
         }
-        auraXr {
+        xr {
             dimension "edition"
             applicationId "com.hughhowey.neopocket"
             minSdk 34
@@ -84,14 +84,14 @@ dependencies {
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')
 
-    auraXrImplementation platform('androidx.compose:compose-bom:2026.02.00')
-    auraXrImplementation 'androidx.compose.ui:ui'
-    auraXrImplementation 'androidx.compose.foundation:foundation'
-    auraXrImplementation 'androidx.compose.material3:material3'
-    auraXrImplementation 'androidx.activity:activity-compose:1.11.0'
-    auraXrImplementation 'androidx.xr.compose:compose:1.0.0-rc01'
-    auraXrImplementation 'androidx.xr.scenecore:scenecore:1.0.0'
-    auraXrImplementation 'androidx.xr.runtime:runtime:1.0.0'
+    xrImplementation platform('androidx.compose:compose-bom:2026.02.00')
+    xrImplementation 'androidx.compose.ui:ui'
+    xrImplementation 'androidx.compose.foundation:foundation'
+    xrImplementation 'androidx.compose.material3:material3'
+    xrImplementation 'androidx.activity:activity-compose:1.11.0'
+    xrImplementation 'androidx.xr.compose:compose:1.0.0-rc01'
+    xrImplementation 'androidx.xr.scenecore:scenecore:1.0.0'
+    xrImplementation 'androidx.xr.runtime:runtime:1.0.0'
 }
 
 apply from: 'capacitor.build.gradle'

@@ -1,6 +1,6 @@
-/* =========================== NEO AURA XR BRIDGE =========================== */
+/* =========================== NEO ANDROID XR BRIDGE =========================== */
 /* Connects the live NEO editor state to Android XR native SpatialPanels and  */
-/* Orbiters via Capacitor's AuraXr plugin. Quietly inactive outside auraXr.   */
+/* Orbiters via Capacitor's NeoXr plugin. Quietly inactive outside xr.   */
 
 (function () {
   const cap = window.Capacitor;
@@ -8,8 +8,8 @@
 
   let xr = null;
   try {
-    xr = (cap.Plugins && cap.Plugins.AuraXr)
-      || (typeof cap.registerPlugin === 'function' ? cap.registerPlugin('AuraXr') : null);
+    xr = (cap.Plugins && cap.Plugins.NeoXr)
+      || (typeof cap.registerPlugin === 'function' ? cap.registerPlugin('NeoXr') : null);
   } catch { return; }
   if (!xr || typeof xr.isXr !== 'function') return;
 
@@ -84,8 +84,8 @@
     const menuWrap = document.getElementById('pocket-menu');
     const sheet = document.getElementById('pocket-menu-sheet');
     if (!menuWrap || menuWrap.hidden || !sheet) return;
-    const inSpatial = document.body.classList.contains('aura-xr-spatial');
-    let row = sheet.querySelector('.aura-xr-space-row');
+    const inSpatial = document.body.classList.contains('xr-spatial');
+    let row = sheet.querySelector('.xr-space-row');
     if (row) {
       const btns = row.querySelectorAll('button[data-xr-space]');
       btns.forEach((b) => {
@@ -94,7 +94,7 @@
       return;
     }
     row = document.createElement('div');
-    row.className = 'pm-row aura-xr-space-row';
+    row.className = 'pm-row xr-space-row';
     const lbl = document.createElement('span');
     lbl.className = 'pm-label';
     lbl.textContent = 'Space';
@@ -534,12 +534,12 @@
     syncTimer = setTimeout(pushSyncNow, 250);
   }
 
-  window.auraXrCommand = (action, payloadJson) => {
+  window.neoXrCommand = (action, payloadJson) => {
     let payload = {};
     try { payload = payloadJson ? JSON.parse(payloadJson) : {}; } catch { payload = {}; }
 
     if (action === 'setSpatialMode') {
-      document.body.classList.toggle('aura-xr-spatial', !!payload.spatial);
+      document.body.classList.toggle('xr-spatial', !!payload.spatial);
       return;
     }
     if (action === 'toggleOled') {
@@ -747,7 +747,7 @@
     if (action === 'insertPlaceholder') {
       if (typeof insertPlaceholderFromPane === 'function') insertPlaceholderFromPane();
       else if (typeof insertPlaceholder === 'function') insertPlaceholder();
-      if (document.body.classList.contains('aura-xr-spatial')) {
+      if (document.body.classList.contains('xr-spatial')) {
         const pane = document.getElementById('side-pane');
         if (pane) {
           pane.classList.remove('open');
@@ -891,10 +891,10 @@
   xr.isXr().then((res) => {
     if (!res || !res.supported) return;
     enabled = true;
-    document.body.classList.add('aura-xr-ready');
-    document.body.classList.toggle('aura-xr-spatial', !!res.spatial);
+    document.body.classList.add('xr-ready');
+    document.body.classList.toggle('xr-spatial', !!res.spatial);
 
-    // Default to pure-black transparent OST optics on Aura's first launch.
+    // Default to pure-black transparent OST optics on XR first launch.
     try {
       if (localStorage.getItem('pocket-oled') === null && window.pocketSetOled) {
         window.pocketSetOled(true);
@@ -911,7 +911,7 @@
     });
     obs.observe(document.body, { attributes: true, attributeFilter: ['class'] });
     const WORD_CHAR = /[^\s.,;:!?()[\]"'“”‘’—–-]/;
-    const isSpatial = () => document.body.classList.contains('aura-xr-spatial');
+    const isSpatial = () => document.body.classList.contains('xr-spatial');
 
     function pointInSelection(x, y, selObj) {
       if (!selObj || !selObj.range) return false;
@@ -955,27 +955,27 @@
     }
 
     function ensureHandles() {
-      let startH = document.querySelector('.aura-sel-handle.start');
-      let endH = document.querySelector('.aura-sel-handle.end');
+      let startH = document.querySelector('.xr-sel-handle.start');
+      let endH = document.querySelector('.xr-sel-handle.end');
       if (!startH) {
         startH = document.createElement('div');
-        startH.className = 'aura-sel-handle start';
+        startH.className = 'xr-sel-handle start';
         startH.hidden = true;
-        startH.innerHTML = '<div class="aura-sel-drop"></div>';
+        startH.innerHTML = '<div class="xr-sel-drop"></div>';
         document.body.appendChild(startH);
       }
       if (!endH) {
         endH = document.createElement('div');
-        endH.className = 'aura-sel-handle end';
+        endH.className = 'xr-sel-handle end';
         endH.hidden = true;
-        endH.innerHTML = '<div class="aura-sel-drop"></div>';
+        endH.innerHTML = '<div class="xr-sel-drop"></div>';
         document.body.appendChild(endH);
       }
       return [startH, endH];
     }
 
     function hideSelectionHandles() {
-      document.querySelectorAll('.aura-sel-handle').forEach((h) => { h.hidden = true; });
+      document.querySelectorAll('.xr-sel-handle').forEach((h) => { h.hidden = true; });
     }
 
     function updateSelectionHandles() {
@@ -1038,24 +1038,24 @@
       const targetPage = activeNotesTargetPage();
       const notesSub = targetPage === 'book' ? 'Copy passage into book notes' : 'Copy passage into chapter notes';
       const chip = document.createElement('div');
-      chip.className = 'aura-drag-chip';
+      chip.className = 'xr-drag-chip';
       chip.textContent = selText.trim().replace(/\s+/g, ' ');
 
       const dock = document.createElement('div');
-      dock.className = 'aura-drop-dock';
+      dock.className = 'xr-drop-dock';
       const notesTile = document.createElement('div');
-      notesTile.className = 'aura-drop-tile';
+      notesTile.className = 'xr-drop-tile';
       notesTile.dataset.drop = 'notes';
-      notesTile.innerHTML = '<div class="aura-drop-title">Drop to Notes</div><div class="aura-drop-sub">' + notesSub + '</div>';
+      notesTile.innerHTML = '<div class="xr-drop-title">Drop to Notes</div><div class="xr-drop-sub">' + notesSub + '</div>';
 
       const darlingsTile = document.createElement('div');
-      darlingsTile.className = 'aura-drop-tile';
+      darlingsTile.className = 'xr-drop-tile';
       darlingsTile.dataset.drop = 'darlings';
-      darlingsTile.innerHTML = '<div class="aura-drop-title">Drop to Darlings</div><div class="aura-drop-sub">Set aside without losing a word</div>';
+      darlingsTile.innerHTML = '<div class="xr-drop-title">Drop to Darlings</div><div class="xr-drop-sub">Set aside without losing a word</div>';
 
       dock.append(notesTile, darlingsTile);
       document.body.append(dock, chip);
-      document.body.classList.add('aura-dragging-text');
+      document.body.classList.add('xr-dragging-text');
       draggingTextActive = true;
       pushSyncNow();
       return { chip, dock, notesTile, darlingsTile };
@@ -1080,18 +1080,18 @@
       drag.hoverTarget = target;
       drag.ui.notesTile.classList.toggle('hover', target === 'notes');
       drag.ui.darlingsTile.classList.toggle('hover', target === 'darlings');
-      if (notesTab) notesTab.classList.toggle('aura-drop-hover', target === 'notes');
-      if (darlingsTab) darlingsTab.classList.toggle('aura-drop-hover', target === 'darlings');
+      if (notesTab) notesTab.classList.toggle('xr-drop-hover', target === 'notes');
+      if (darlingsTab) darlingsTab.classList.toggle('xr-drop-hover', target === 'darlings');
     }
 
     function clearDragUi() {
       draggingTextActive = false;
-      document.body.classList.remove('aura-dragging-text');
+      document.body.classList.remove('xr-dragging-text');
       if (drag && drag.ui) {
         drag.ui.chip.remove();
         drag.ui.dock.remove();
       }
-      document.querySelectorAll('#bottombar .tab.aura-drop-hover').forEach((el) => el.classList.remove('aura-drop-hover'));
+      document.querySelectorAll('#bottombar .tab.xr-drop-hover').forEach((el) => el.classList.remove('xr-drop-hover'));
       pushSyncNow();
     }
 
@@ -1105,7 +1105,7 @@
       if (e.touches.length !== 1) return;
       if (typeof currentTab !== 'undefined' && currentTab !== 'manuscript') return;
       const tTouch = e.touches[0];
-      if (tTouch.target && tTouch.target.closest && tTouch.target.closest('.aura-sel-handle')) {
+      if (tTouch.target && tTouch.target.closest && tTouch.target.closest('.xr-sel-handle')) {
         e.preventDefault();
         return;
       }
@@ -1131,7 +1131,7 @@
       if (e.button !== 0) return;
       if (typeof currentTab !== 'undefined' && currentTab !== 'manuscript') return;
 
-      const handleEl = e.target && e.target.closest ? e.target.closest('.aura-sel-handle') : null;
+      const handleEl = e.target && e.target.closest ? e.target.closest('.xr-sel-handle') : null;
       if (handleEl && isSpatial()) {
         const curSel = currentLiveManuscriptSelection();
         if (!curSel) return;
@@ -1258,12 +1258,12 @@
       drag = null;
       draggingTextActive = false;
       try { document.documentElement.releasePointerCapture(cur.pointerId); } catch { /* ignore */ }
-      document.body.classList.remove('aura-dragging-text');
+      document.body.classList.remove('xr-dragging-text');
       if (cur.ui) {
         cur.ui.chip.remove();
         cur.ui.dock.remove();
       }
-      document.querySelectorAll('#bottombar .tab.aura-drop-hover').forEach((el) => el.classList.remove('aura-drop-hover'));
+      document.querySelectorAll('#bottombar .tab.xr-drop-hover').forEach((el) => el.classList.remove('xr-drop-hover'));
       pushSyncNow();
 
       if (!cur.active) {
@@ -1354,5 +1354,5 @@
     }, 1500);
 
     pushSyncNow();
-  }).catch(() => { /* not on auraXr */ });
+  }).catch(() => { /* not on xr */ });
 })();

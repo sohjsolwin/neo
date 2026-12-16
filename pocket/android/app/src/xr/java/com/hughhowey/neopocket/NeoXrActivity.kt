@@ -11,24 +11,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import org.json.JSONObject
 
-class AuraXrActivity : MainActivity() {
+class NeoXrActivity : MainActivity() {
     private val hasSpatialXr: Boolean
         get() = packageManager.hasSystemFeature("android.software.xr.api.spatial")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val spatialXr = hasSpatialXr
         if (spatialXr) {
-            registerPlugin(AuraXrPlugin::class.java)
+            registerPlugin(NeoXrPlugin::class.java)
         }
         super.onCreate(savedInstanceState)
         if (!spatialXr) return
 
         paintBehindThePage(Color.BLACK)
 
-        AuraXrStore.dispatchCommand = { action, payloadJson ->
+        NeoXrStore.dispatchCommand = { action, payloadJson ->
             runOnUiThread {
                 val web = bridge?.webView ?: return@runOnUiThread
-                val js = "window.auraXrCommand && window.auraXrCommand(" +
+                val js = "window.neoXrCommand && window.neoXrCommand(" +
                     JSONObject.quote(action) + "," +
                     JSONObject.quote(payloadJson) + ")"
                 web.evaluateJavascript(js, null)
@@ -38,12 +38,12 @@ class AuraXrActivity : MainActivity() {
         val web = bridge?.webView ?: return
         (web.parent as? ViewGroup)?.removeView(web)
         setContent {
-            AuraXrStudio(webView = web)
+            NeoXrStudio(webView = web)
         }
     }
 
     override fun onDestroy() {
-        AuraXrStore.dispatchCommand = null
+        NeoXrStore.dispatchCommand = null
         super.onDestroy()
     }
 }
